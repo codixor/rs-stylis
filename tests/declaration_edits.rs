@@ -1,19 +1,17 @@
-use rs_stylis::stylesheet::ParserOptions;
 use rs_stylis::{
     declaration::DeclarationBlock,
     properties::{Property, PropertyId},
+};
+use rs_stylis::{
+    stylesheet::{ParserOptions, PrinterOptions},
+    traits::ToCss,
 };
 
 fn property(name: &'static str, value: &'static str) -> Property<'static> {
     Property::parse_string(PropertyId::from(name), value, ParserOptions::default()).unwrap()
 }
 
-fn check(
-    block: &DeclarationBlock<'static>,
-    name: &'static str,
-    value: &'static str,
-    important: bool,
-) {
+fn check<'i>(block: &DeclarationBlock<'i>, name: &'i str, value: &'i str, important: bool) {
     let (actual, priority) = block.get(&PropertyId::from(name)).unwrap();
     assert_eq!(priority, important);
     assert_eq!(
@@ -52,6 +50,12 @@ fn moving_one_side_between_priorities_preserves_the_other_sides() {
         check(&block, "margin-top", "1px", !priority);
         check(&block, "margin-right", "2px", !priority);
         check(&block, "margin-bottom", "3px", !priority);
+        let css = block.to_css_string(PrinterOptions::default()).unwrap();
+        let reparsed = DeclarationBlock::parse_string(&css, ParserOptions::default()).unwrap();
+        check(&reparsed, "margin-left", "5px", priority);
+        check(&reparsed, "margin-top", "1px", !priority);
+        check(&reparsed, "margin-right", "2px", !priority);
+        check(&reparsed, "margin-bottom", "3px", !priority);
         assert!(block.try_remove(&PropertyId::from("margin-right")));
         assert!(block.get(&PropertyId::from("margin-right")).is_none());
         check(&block, "margin-top", "1px", !priority);
@@ -68,4 +72,17 @@ fn shorthand_replaces_overlapping_longhands_at_both_priorities() {
     block.set(property("margin", "7px"), false);
     check(&block, "margin-left", "7px", false);
     check(&block, "margin-top", "7px", false);
+}
+
+#[test]
+fn unresolved_normal_shorthand_survives_serialization_after_failed_removal() {
+    let mut block =
+        DeclarationBlock::parse_string("margin:var(--gap); color:red", ParserOptions::default())
+            .unwrap();
+    let before = block.to_css_string(PrinterOptions::default()).unwrap();
+    assert!(!block.try_remove(&PropertyId::from("margin-left")));
+    assert_eq!(
+        block.to_css_string(PrinterOptions::default()).unwrap(),
+        before
+    );
 }

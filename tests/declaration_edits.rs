@@ -1,10 +1,11 @@
+use rs_stylis::stylesheet::ParserOptions;
 use rs_stylis::{
     declaration::DeclarationBlock,
     properties::{Property, PropertyId},
 };
 
 fn property(name: &'static str, value: &'static str) -> Property<'static> {
-    Property::parse_string(PropertyId::from(name), value, Default::default()).unwrap()
+    Property::parse_string(PropertyId::from(name), value, ParserOptions::default()).unwrap()
 }
 
 fn check(
@@ -17,7 +18,7 @@ fn check(
     assert_eq!(priority, important);
     assert_eq!(
         actual.as_ref(),
-        &Property::parse_string(PropertyId::from(name), value, Default::default()).unwrap()
+        &Property::parse_string(PropertyId::from(name), value, ParserOptions::default()).unwrap()
     );
 }
 
@@ -25,7 +26,7 @@ fn check(
 fn unresolved_partial_edits_are_atomic_but_whole_removal_works() {
     let mut block = DeclarationBlock::parse_string(
         "margin-left:2px;margin:var(--gap)!important",
-        Default::default(),
+        ParserOptions::default(),
     )
     .unwrap();
     let before = format!("{block:?}");
@@ -45,7 +46,7 @@ fn moving_one_side_between_priorities_preserves_the_other_sides() {
         ("margin:1px 2px 3px 4px!important", false),
         ("margin:1px 2px 3px 4px", true),
     ] {
-        let mut block = DeclarationBlock::parse_string(source, Default::default()).unwrap();
+        let mut block = DeclarationBlock::parse_string(source, ParserOptions::default()).unwrap();
         block.set(property("margin-left", "5px"), priority);
         check(&block, "margin-left", "5px", priority);
         check(&block, "margin-top", "1px", !priority);
@@ -61,7 +62,7 @@ fn moving_one_side_between_priorities_preserves_the_other_sides() {
 fn shorthand_replaces_overlapping_longhands_at_both_priorities() {
     let mut block = DeclarationBlock::parse_string(
         "margin:1px;margin-left:3px;margin-top:5px!important",
-        Default::default(),
+        ParserOptions::default(),
     )
     .unwrap();
     block.set(property("margin", "7px"), false);

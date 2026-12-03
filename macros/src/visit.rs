@@ -164,11 +164,17 @@ fn derive(
                             || Ident::new(&format!("_{}", index), Span::call_site()),
                             |ident| ident.clone(),
                         );
-                        field_names.push(name.clone());
-
-                        if matches!(ty, Type::Reference(_)) {
+                        if matches!(ty, Type::Reference(_))
+                            || attrs.iter().any(|attr| attr.path().is_ident("skip_visit"))
+                        {
+                            field_names.push(if ident.is_some() {
+                                quote! { #name: _ }
+                            } else {
+                                quote! { _ }
+                            });
                             continue;
                         }
+                        field_names.push(quote! { #name });
 
                         if visit_types.is_none()
                             && !seen_types.contains(ty)

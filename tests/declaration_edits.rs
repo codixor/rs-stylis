@@ -7,7 +7,12 @@ fn property(name: &'static str, value: &'static str) -> Property<'static> {
     Property::parse_string(PropertyId::from(name), value, Default::default()).unwrap()
 }
 
-fn check(block: &DeclarationBlock<'_>, name: &str, value: &'static str, important: bool) {
+fn check(
+    block: &DeclarationBlock<'static>,
+    name: &'static str,
+    value: &'static str,
+    important: bool,
+) {
     let (actual, priority) = block.get(&PropertyId::from(name)).unwrap();
     assert_eq!(priority, important);
     assert_eq!(

@@ -1196,23 +1196,31 @@ impl<'i> DeclarationBlock<'i> {
     /// If the property already exists within the declaration block, it is updated in place. Otherwise,
     /// a new declaration is appended. When updating a longhand property and a shorthand is defined which
     /// includes the longhand, the shorthand will be updated rather than appending a new declaration.
+    /// If an opposite-priority shorthand cannot be split, the block stays unchanged.
+    /// Use [Self::try_set] to detect this case.
     pub fn set(&mut self, property: Property<'i>, important: bool) {
-        let property_id = property.property_id();
-        let declarations = if important {
-            // Remove any non-important properties with this id.
-            self.declarations
-                .retain(|decl| decl.property_id() != property_id);
-            &mut self.important_declarations
-        } else {
-            // Remove any important properties with this id.
-            self.important_declarations
-                .retain(|decl| decl.property_id() != property_id);
-            &mut self.declarations
-        };
+        let _ = self.try_set(property, important);
+    }
 
+    /// Returns false without changing the block if the edit requires splitting
+    /// an unresolved shorthand (for example, one containing a CSS variable).
+    #[must_use]
+    pub fn try_set(&mut self, property: Property<'i>, important: bool) -> bool {
+        let property_id = property.property_id();
         let longhands = property_id
             .longhands()
-            .unwrap_or_else(|| vec![property.property_id()]);
+            .unwrap_or_else(|| vec![property_id.clone()]);
+        let (declarations, opposite) = if important {
+            (&mut self.important_declarations, &mut self.declarations)
+        } else {
+            (&mut self.declarations, &mut self.important_declarations)
+        };
+        let Some(edits) = plan_removal(opposite, &longhands) else {
+            return false;
+        };
+        apply_removal(opposite, edits);
+        self.source_order.clear();
+        self.authored_declarations.clear();
 
         for decl in declarations.iter_mut().rev() {
             {
@@ -1235,76 +1243,83 @@ impl<'i> DeclarationBlock<'i> {
                 }
             }
 
-            if decl.property_id() == property_id {
+            let id = decl.property_id();
+            if id == property_id {
                 *decl = property;
-                return;
+                return true;
             }
-
-            // Update shorthand.
             if decl.set_longhand(&property).is_ok() {
-                return;
+                return true;
+            }
+            // A later overlapping declaration would override an in-place edit.
+            if id
+                .longhands()
+                .unwrap_or_else(|| vec![id])
+                .iter()
+                .any(|id| longhands.contains(id))
+            {
+                break;
             }
         }
-
-        declarations.push(property)
+        declarations.push(property);
+        true
     }
 
-    /// Removes all declarations of the given property id from the declaration block.
-    ///
-    /// When removing a longhand property and a shorthand is defined which includes the longhand,
-    /// the shorthand will be split apart into its component longhand properties, minus the property
-    /// to remove. When removing a shorthand, all included longhand properties are also removed.
+    /// Removes a property and its longhands. If a shorthand cannot be split
+    /// without losing other values, the block stays unchanged. Use
+    /// [Self::try_remove] to detect this case.
     pub fn remove(&mut self, property_id: &PropertyId) {
-        fn remove<'i, 'a>(declarations: &mut Vec<Property<'i>>, property_id: &PropertyId<'a>) {
-            let longhands = property_id.longhands().unwrap_or(vec![]);
-            let mut i = 0;
-            while i < declarations.len() {
-                let replacement = {
-                    let property = &declarations[i];
-                    let id = property.property_id();
-                    if id == *property_id || longhands.contains(&id) {
-                        // If the property matches the requested property id, or is a longhand
-                        // property that is included in the requested shorthand, remove it.
-                        None
-                    } else if longhands.is_empty()
-                        && id.longhands().unwrap_or(vec![]).contains(&property_id)
-                    {
-                        // If this is a shorthand property that includes the requested longhand,
-                        // split it apart into its component longhands, excluding the requested one.
-                        Some(
-                            id.longhands()
-                                .unwrap()
-                                .iter()
-                                .filter_map(|longhand| {
-                                    if *longhand == *property_id {
-                                        None
-                                    } else {
-                                        property.longhand(longhand)
-                                    }
-                                })
-                                .collect::<Vec<Property>>(),
-                        )
-                    } else {
-                        i += 1;
-                        continue;
-                    }
-                };
+        let _ = self.try_remove(property_id);
+    }
 
-                match replacement {
-                    Some(properties) => {
-                        let count = properties.len();
-                        declarations.splice(i..i + 1, properties);
-                        i += count;
-                    }
-                    None => {
-                        declarations.remove(i);
-                    }
-                }
-            }
+    /// Returns false without changing either priority if any required
+    /// shorthand expansion is unavailable.
+    #[must_use]
+    pub fn try_remove(&mut self, property_id: &PropertyId) -> bool {
+        let targets = property_id
+            .longhands()
+            .unwrap_or_else(|| vec![property_id.clone()]);
+        let Some(normal) = plan_removal(&self.declarations, &targets) else {
+            return false;
+        };
+        let Some(important) = plan_removal(&self.important_declarations, &targets) else {
+            return false;
+        };
+        if !normal.is_empty() || !important.is_empty() {
+            apply_removal(&mut self.declarations, normal);
+            apply_removal(&mut self.important_declarations, important);
+            self.source_order.clear();
+            self.authored_declarations.clear();
         }
+        true
+    }
+}
 
-        remove(&mut self.declarations, property_id);
-        remove(&mut self.important_declarations, property_id);
+type Removal<'i> = Vec<(usize, Vec<Property<'i>>)>;
+
+// Plan before mutating either priority. An empty replacement deletes a
+// fully covered declaration, including an unresolved shorthand.
+fn plan_removal<'i>(declarations: &[Property<'i>], targets: &[PropertyId]) -> Option<Removal<'i>> {
+    let mut edits = Vec::new();
+    for (index, property) in declarations.iter().enumerate() {
+        let id = property.property_id();
+        let parts = id.longhands().unwrap_or_else(|| vec![id]);
+        if !parts.iter().any(|part| targets.contains(part)) {
+            continue;
+        }
+        let remaining = parts
+            .iter()
+            .filter(|part| !targets.contains(part))
+            .map(|part| property.longhand(part))
+            .collect::<Option<Vec<_>>>()?;
+        edits.push((index, remaining));
+    }
+    Some(edits)
+}
+
+fn apply_removal<'i>(declarations: &mut Vec<Property<'i>>, edits: Removal<'i>) {
+    for (index, replacement) in edits.into_iter().rev() {
+        declarations.splice(index..=index, replacement);
     }
 }
 

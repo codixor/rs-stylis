@@ -54,3 +54,38 @@ fn generated_traversal_uses_the_consumers_visitor() {
     Node { token: Token }.visit(&mut visitor).unwrap();
     assert_eq!(visitor.0, 1);
 }
+
+#[derive(stylis_derive::Visit)]
+enum Branch {
+    Named {
+        visible: Token,
+        #[skip_visit]
+        hidden: Token,
+    },
+    Tuple(#[skip_visit] Token, Token),
+}
+
+#[derive(stylis_derive::Visit)]
+enum Skipped {
+    Only(#[skip_visit] String),
+}
+
+#[test]
+fn skipped_enum_fields_are_absent_from_traversal_and_child_types() {
+    let mut visitor = Counter(0);
+    let mut named = Branch::Named {
+        visible: Token,
+        hidden: Token,
+    };
+    let mut tuple = Branch::Tuple(Token, Token);
+    named.visit(&mut visitor).unwrap();
+    tuple.visit(&mut visitor).unwrap();
+    assert!(matches!(named, Branch::Named { hidden: Token, .. }));
+    assert!(matches!(tuple, Branch::Tuple(Token, _)));
+    assert_eq!(visitor.0, 2);
+    assert!(<Skipped as Visit<'_, (), Counter>>::CHILD_TYPES.is_empty());
+    let mut skipped = Skipped::Only(String::from("ignored"));
+    skipped.visit(&mut visitor).unwrap();
+    let Skipped::Only(value) = skipped;
+    assert_eq!(value, "ignored");
+}

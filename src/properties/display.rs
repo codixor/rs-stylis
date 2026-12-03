@@ -36,8 +36,7 @@ pub enum DisplayInside {
 }
 
 impl<'i> Parse<'i> for DisplayInside {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
-        let location = input.current_source_location();
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let ident = input.expect_ident()?;
         match_ignore_ascii_case! { &*ident,
           "flow" => Ok(DisplayInside::Flow),
@@ -50,9 +49,7 @@ impl<'i> Parse<'i> for DisplayInside {
           "-moz-box" => Ok(DisplayInside::Box(VendorPrefix::Moz)),
           "grid" => Ok(DisplayInside::Grid),
           "ruby" => Ok(DisplayInside::Ruby),
-          _ => Err(location.new_unexpected_token_error(
-            cssparser::Token::Ident(ident.clone())
-          ))
+          _ => Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&cssparser::Token::Ident(ident.clone())).into())))
         }
     }
 }
@@ -110,7 +107,7 @@ pub struct DisplayPair {
 }
 
 impl<'i> Parse<'i> for DisplayPair {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut list_item = false;
         let mut outside = None;
         let mut inside = None;
@@ -152,7 +149,9 @@ impl<'i> Parse<'i> for DisplayPair {
             });
 
             if list_item && !matches!(inside, DisplayInside::Flow | DisplayInside::FlowRoot) {
-                return Err(input.new_custom_error(ParserError::InvalidDeclaration));
+                return Err(cssparser::ParseError::custom(
+                    ParserError::InvalidDeclaration,
+                ));
             }
 
             return Ok(DisplayPair {
@@ -162,7 +161,6 @@ impl<'i> Parse<'i> for DisplayPair {
             });
         }
 
-        let location = input.current_source_location();
         let ident = input.expect_ident()?;
         match_ignore_ascii_case! { &*ident,
           "inline-block" => Ok(DisplayPair {
@@ -205,9 +203,7 @@ impl<'i> Parse<'i> for DisplayPair {
             inside: DisplayInside::Grid,
             is_list_item: false
           }),
-          _ => Err(location.new_unexpected_token_error(
-            cssparser::Token::Ident(ident.clone())
-          ))
+          _ => Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&cssparser::Token::Ident(ident.clone())).into())))
         }
     }
 }

@@ -9,6 +9,37 @@ use rs_stylis::values::string::CSSString;
 use rs_stylis::{ParserOptions, PrinterOptions, StyleSheet};
 
 #[test]
+fn derived_parser_accepts_the_cssparser_cursor_and_retains_bad_keywords() {
+    use rs_stylis::properties::{custom::Token, position::ZIndex, svg::ColorRendering};
+
+    let mut input = cssparser::Parser::new("auto 7 unknown");
+    assert_eq!(ZIndex::parse(&mut input).unwrap(), ZIndex::Auto);
+    assert_eq!(ZIndex::parse(&mut input).unwrap(), ZIndex::Integer(7));
+    let error = ColorRendering::parse(&mut input).unwrap_err();
+    assert!(matches!(
+        error.kind,
+        cssparser::ParseErrorKind::Custom(ParserError::UnexpectedToken(Token::Ident(name)))
+            if name.as_ref() == "unknown"
+    ));
+}
+
+#[test]
+fn inline_error_points_to_the_bad_declaration() {
+    let Err(error) = rs_stylis::StyleAttribute::parse(
+        "color: red;\n  width 4px; height: 2px",
+        ParserOptions {
+            filename: "inline.css".into(),
+            ..ParserOptions::default()
+        },
+    ) else {
+        panic!("expected the missing colon to be rejected");
+    };
+    let loc = error.loc.unwrap();
+    assert_eq!(loc.filename, "inline.css");
+    assert_eq!((loc.line, loc.column), (1, 3));
+}
+
+#[test]
 fn strings_and_comments_do_not_terminate_a_declaration() {
     let css =
         r#".label { content: "a;}\22 b"; /* ;} */ width: 3px!important } .next { height: 1px }"#;
@@ -97,6 +128,10 @@ fn recovery_skips_each_bad_rule_and_preserves_neighboring_declarations() {
     let warnings = warnings.read().unwrap();
     assert_eq!(warnings.len(), 2);
     assert_eq!(warnings[0], strict);
+    assert_eq!(strict.loc.as_ref().unwrap().line, 1);
+    assert!(
+        matches!(strict.kind, ParserError::AtRuleInvalid(ref name) if name.as_ref() == "font-face")
+    );
     assert_eq!(warnings[1].loc.as_ref().unwrap().line, 2);
     let css = sheet
         .to_css(PrinterOptions {

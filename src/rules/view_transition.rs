@@ -48,12 +48,12 @@ impl<'i> cssparser::DeclarationParser<'i> for ViewTransitionDeclarationParser {
     type Declaration = ViewTransitionProperty<'i>;
     type Error = ParserError<'i>;
 
-    fn parse_value<'t>(
+    fn parse_value(
         &mut self,
         name: CowRcStr<'i>,
-        input: &mut cssparser::Parser<'i, 't>,
+        input: &mut cssparser::Parser<'i>,
         _start: &cssparser::ParserState,
-    ) -> Result<Self::Declaration, cssparser::ParseError<'i, Self::Error>> {
+    ) -> Result<Self::Declaration, cssparser::ParseError<Self::Error>> {
         let state = input.state();
         match_ignore_ascii_case! { &name,
           "navigation" => {
@@ -68,7 +68,7 @@ impl<'i> cssparser::DeclarationParser<'i> for ViewTransitionDeclarationParser {
               return Ok(ViewTransitionProperty::Types(types));
             }
           },
-          _ => return Err(input.new_custom_error(ParserError::InvalidDeclaration))
+          _ => return Err(cssparser::ParseError::custom(ParserError::InvalidDeclaration))
         }
 
         input.reset(&state);
@@ -106,10 +106,10 @@ impl<'i> RuleBodyItemParser<'i, ViewTransitionProperty<'i>, ParserError<'i>>
 }
 
 impl<'i> ViewTransitionRule<'i> {
-    pub(crate) fn parse<'t>(
-        input: &mut Parser<'i, 't>,
+    pub(crate) fn parse(
+        input: &mut Parser<'i>,
         loc: Location,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut decl_parser = ViewTransitionDeclarationParser;
         let mut parser = RuleBodyParser::new(input, &mut decl_parser);
         let mut properties = vec![];

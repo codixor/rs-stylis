@@ -221,7 +221,7 @@ pub struct ScrollTimeline {
 }
 
 impl<'i> Parse<'i> for ScrollTimeline {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         input.expect_function_matching("scroll")?;
         input.parse_nested_block(|input| {
             let mut scroller = None;
@@ -320,7 +320,7 @@ pub struct ViewTimeline {
 }
 
 impl<'i> Parse<'i> for ViewTimeline {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         input.expect_function_matching("view")?;
         input.parse_nested_block(|input| {
             let mut axis = None;
@@ -411,10 +411,7 @@ pub enum AnimationAttachmentRange {
 }
 
 impl<'i> AnimationAttachmentRange {
-    fn parse<'t>(
-        input: &mut Parser<'i, 't>,
-        default: f32,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>, default: f32) -> Result<Self, ParseError<ParserError<'i>>> {
         if input
             .try_parse(|input| input.expect_ident_matching("normal"))
             .is_ok()
@@ -463,7 +460,7 @@ impl Default for AnimationAttachmentRange {
 pub struct AnimationRangeStart(pub AnimationAttachmentRange);
 
 impl<'i> Parse<'i> for AnimationRangeStart {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let range = AnimationAttachmentRange::parse(input, 0.0)?;
         Ok(Self(range))
     }
@@ -483,7 +480,7 @@ impl ToCss for AnimationRangeStart {
 pub struct AnimationRangeEnd(pub AnimationAttachmentRange);
 
 impl<'i> Parse<'i> for AnimationRangeEnd {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let range = AnimationAttachmentRange::parse(input, 1.0)?;
         Ok(Self(range))
     }
@@ -508,7 +505,7 @@ pub struct AnimationRange {
 }
 
 impl<'i> Parse<'i> for AnimationRange {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let start = AnimationRangeStart::parse(input)?;
         let end = input
             .try_parse(AnimationRangeStart::parse)
@@ -586,7 +583,7 @@ define_list_shorthand! {
 }
 
 impl<'i> Parse<'i> for Animation<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut name = None;
         let mut duration = None;
         let mut timing_function = None;

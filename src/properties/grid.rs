@@ -126,7 +126,7 @@ pub enum RepeatCount {
 }
 
 impl<'i> Parse<'i> for TrackSize {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         if let Ok(breadth) = input.try_parse(TrackBreadth::parse) {
             return Ok(TrackSize::TrackBreadth(breadth));
         }
@@ -175,16 +175,16 @@ impl ToCss for TrackSize {
 }
 
 impl<'i> Parse<'i> for TrackBreadth {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         Self::parse_internal(input, true)
     }
 }
 
 impl TrackBreadth {
-    fn parse_internal<'i, 't>(
-        input: &mut Parser<'i, 't>,
+    fn parse_internal<'i>(
+        input: &mut Parser<'i>,
         allow_flex: bool,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         if let Ok(len) = input.try_parse(LengthPercentage::parse) {
             return Ok(TrackBreadth::Length(len));
         }
@@ -195,27 +195,23 @@ impl TrackBreadth {
             }
         }
 
-        let location = input.current_source_location();
         let ident = input.expect_ident()?;
         match_ignore_ascii_case! { &*ident,
           "auto" => Ok(TrackBreadth::Auto),
           "min-content" => Ok(TrackBreadth::MinContent),
           "max-content" => Ok(TrackBreadth::MaxContent),
-          _ => Err(location.new_unexpected_token_error(
-            cssparser::Token::Ident(ident.clone())
-          ))
+          _ => Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&cssparser::Token::Ident(ident.clone())).into())))
         }
     }
 
-    fn parse_flex<'i, 't>(
-        input: &mut Parser<'i, 't>,
-    ) -> Result<CSSNumber, ParseError<'i, ParserError<'i>>> {
-        let location = input.current_source_location();
+    fn parse_flex<'i>(input: &mut Parser<'i>) -> Result<CSSNumber, ParseError<ParserError<'i>>> {
         match *input.next()? {
             Token::Dimension {
                 value, ref unit, ..
             } if unit.eq_ignore_ascii_case("fr") && value.is_sign_positive() => Ok(value),
-            ref t => Err(location.new_unexpected_token_error(t.clone())),
+            ref t => Err(cssparser::ParseError::custom(ParserError::UnexpectedToken(
+                t.into(),
+            ))),
         }
     }
 }
@@ -236,7 +232,7 @@ impl ToCss for TrackBreadth {
 }
 
 impl<'i> Parse<'i> for TrackRepeat<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         input.expect_function_matching("repeat")?;
         input.parse_nested_block(|input| {
             let count = RepeatCount::parse(input)?;
@@ -299,9 +295,9 @@ impl<'i> ToCss for TrackRepeat<'i> {
     }
 }
 
-fn parse_line_names<'i, 't>(
-    input: &mut Parser<'i, 't>,
-) -> Result<CustomIdentList<'i>, ParseError<'i, ParserError<'i>>> {
+fn parse_line_names<'i>(
+    input: &mut Parser<'i>,
+) -> Result<CustomIdentList<'i>, ParseError<ParserError<'i>>> {
     input.expect_square_bracket_block()?;
     input.parse_nested_block(|input| {
         let mut values = SmallVec::new();
@@ -358,7 +354,7 @@ where
 }
 
 impl<'i> Parse<'i> for TrackList<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut line_names = Vec::new();
         let mut items = Vec::new();
 
@@ -378,7 +374,9 @@ impl<'i> Parse<'i> for TrackList<'i> {
         }
 
         if items.is_empty() {
-            return Err(input.new_custom_error(ParserError::InvalidDeclaration));
+            return Err(cssparser::ParseError::custom(
+                ParserError::InvalidDeclaration,
+            ));
         }
 
         Ok(TrackList { line_names, items })
@@ -437,7 +435,7 @@ impl<'i> TrackSizing<'i> {
 }
 
 impl<'i> Parse<'i> for TrackSizeList {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut res = SmallVec::new();
         while let Ok(size) = input.try_parse(TrackSize::parse) {
             res.push(size)
@@ -488,7 +486,7 @@ pub enum GridTemplateAreas {
 }
 
 impl<'i> Parse<'i> for GridTemplateAreas {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         if input
             .try_parse(|input| input.expect_ident_matching("none"))
             .is_ok()
@@ -502,13 +500,16 @@ impl<'i> Parse<'i> for GridTemplateAreas {
         while let Ok(s) =
             input.try_parse(|input| input.expect_string().map(|s| s.as_ref().to_owned()))
         {
-            let parsed_columns = Self::parse_string(&s, &mut tokens)
-                .map_err(|()| input.new_error(BasicParseErrorKind::QualifiedRuleInvalid))?;
+            let parsed_columns = Self::parse_string(&s, &mut tokens).map_err(|()| {
+                cssparser::ParseError::from_basic_kind(BasicParseErrorKind::QualifiedRuleInvalid)
+            })?;
 
             if row == 0 {
                 columns = parsed_columns;
             } else if parsed_columns != columns {
-                return Err(input.new_custom_error(ParserError::InvalidDeclaration));
+                return Err(cssparser::ParseError::custom(
+                    ParserError::InvalidDeclaration,
+                ));
             }
 
             row += 1;
@@ -664,7 +665,7 @@ pub struct GridTemplate<'i> {
 }
 
 impl<'i> Parse<'i> for GridTemplate<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         if input
             .try_parse(|input| input.expect_ident_matching("none"))
             .is_ok()
@@ -697,12 +698,14 @@ impl<'i> Parse<'i> for GridTemplate<'i> {
                 input.try_parse(|input| input.expect_string().map(|s| s.as_ref().to_owned()))
             {
                 let parsed_columns = GridTemplateAreas::parse_string(&string, &mut tokens)
-                    .map_err(|()| input.new_custom_error(ParserError::InvalidDeclaration))?;
+                    .map_err(|()| cssparser::ParseError::custom(ParserError::InvalidDeclaration))?;
 
                 if row == 0 {
                     columns = parsed_columns;
                 } else if parsed_columns != columns {
-                    return Err(input.new_custom_error(ParserError::InvalidDeclaration));
+                    return Err(cssparser::ParseError::custom(
+                        ParserError::InvalidDeclaration,
+                    ));
                 }
 
                 row += 1;
@@ -730,7 +733,9 @@ impl<'i> Parse<'i> for GridTemplate<'i> {
             let columns = if input.try_parse(|input| input.expect_delim('/')).is_ok() {
                 let list = TrackList::parse(input)?;
                 if !list.is_explicit() {
-                    return Err(input.new_custom_error(ParserError::InvalidDeclaration));
+                    return Err(cssparser::ParseError::custom(
+                        ParserError::InvalidDeclaration,
+                    ));
                 }
                 TrackSizing::TrackList(list)
             } else {
@@ -957,7 +962,7 @@ impl GridAutoFlow {
 }
 
 impl<'i> Parse<'i> for GridAutoFlow {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut flow = GridAutoFlow::Row;
 
         macro_rules! match_dense {
@@ -971,7 +976,6 @@ impl<'i> Parse<'i> for GridAutoFlow {
             };
         }
 
-        let location = input.current_source_location();
         let ident = input.expect_ident()?;
         match_ignore_ascii_case! { &ident,
           "row" => {
@@ -982,7 +986,6 @@ impl<'i> Parse<'i> for GridAutoFlow {
             match_dense!();
           },
           "dense" => {
-            let location = input.current_source_location();
             input.try_parse(|input| {
               let ident = input.expect_ident()?;
               match_ignore_ascii_case! { &ident,
@@ -990,17 +993,13 @@ impl<'i> Parse<'i> for GridAutoFlow {
                 "column" => {
                   flow = GridAutoFlow::Column;
                 },
-                _ => return Err(location.new_unexpected_token_error(
-                  cssparser::Token::Ident(ident.clone())
-                ))
+                _ => return Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&cssparser::Token::Ident(ident.clone())).into())))
               }
               Ok(())
             })?;
             flow |= GridAutoFlow::Dense;
           },
-          _ => return Err(location.new_unexpected_token_error(
-            cssparser::Token::Ident(ident.clone())
-          ))
+          _ => return Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&cssparser::Token::Ident(ident.clone())).into())))
         }
 
         Ok(flow)
@@ -1050,7 +1049,7 @@ pub struct Grid<'i> {
 }
 
 impl<'i> Parse<'i> for Grid<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         // <'grid-template'>
         if let Ok(template) = input.try_parse(GridTemplate::parse) {
             Ok(Grid {
@@ -1094,10 +1093,10 @@ impl<'i> Parse<'i> for Grid<'i> {
     }
 }
 
-fn parse_grid_auto_flow<'i, 't>(
-    input: &mut Parser<'i, 't>,
+fn parse_grid_auto_flow<'i>(
+    input: &mut Parser<'i>,
     flow: GridAutoFlow,
-) -> Result<GridAutoFlow, ParseError<'i, ParserError<'i>>> {
+) -> Result<GridAutoFlow, ParseError<ParserError<'i>>> {
     if input
         .try_parse(|input| input.expect_ident_matching("auto-flow"))
         .is_ok()
@@ -1296,7 +1295,7 @@ pub enum GridLine<'i> {
 }
 
 impl<'i> Parse<'i> for GridLine<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         if input
             .try_parse(|input| input.expect_ident_matching("auto"))
             .is_ok()
@@ -1316,11 +1315,15 @@ impl<'i> Parse<'i> for GridLine<'i> {
                 let line_number = input.try_parse(CSSInteger::parse).unwrap_or(1);
                 (line_number, Some(ident))
             } else {
-                return Err(input.new_custom_error(ParserError::InvalidDeclaration));
+                return Err(cssparser::ParseError::custom(
+                    ParserError::InvalidDeclaration,
+                ));
             };
 
             if index == 0 {
-                return Err(input.new_custom_error(ParserError::InvalidDeclaration));
+                return Err(cssparser::ParseError::custom(
+                    ParserError::InvalidDeclaration,
+                ));
             }
 
             return Ok(GridLine::Span { index, name });
@@ -1328,7 +1331,9 @@ impl<'i> Parse<'i> for GridLine<'i> {
 
         if let Ok(index) = input.try_parse(CSSInteger::parse) {
             if index == 0 {
-                return Err(input.new_custom_error(ParserError::InvalidDeclaration));
+                return Err(cssparser::ParseError::custom(
+                    ParserError::InvalidDeclaration,
+                ));
             }
             let name = input.try_parse(CustomIdent::parse).ok();
             return Ok(GridLine::Line { index, name });
@@ -1337,7 +1342,9 @@ impl<'i> Parse<'i> for GridLine<'i> {
         let name = CustomIdent::parse(input)?;
         if let Ok(index) = input.try_parse(CSSInteger::parse) {
             if index == 0 {
-                return Err(input.new_custom_error(ParserError::InvalidDeclaration));
+                return Err(cssparser::ParseError::custom(
+                    ParserError::InvalidDeclaration,
+                ));
             }
             return Ok(GridLine::Line {
                 index,
@@ -1406,9 +1413,7 @@ impl<'i> GridLine<'i> {
 macro_rules! impl_grid_placement {
     ($name: ident) => {
         impl<'i> Parse<'i> for $name<'i> {
-            fn parse<'t>(
-                input: &mut Parser<'i, 't>,
-            ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+            fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
                 let start = GridLine::parse(input)?;
                 let end = if input.try_parse(|input| input.expect_delim('/')).is_ok() {
                     GridLine::parse(input)?
@@ -1478,7 +1483,7 @@ define_shorthand! {
 }
 
 impl<'i> Parse<'i> for GridArea<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let row_start = GridLine::parse(input)?;
         let column_start = if input.try_parse(|input| input.expect_delim('/')).is_ok() {
             GridLine::parse(input)?

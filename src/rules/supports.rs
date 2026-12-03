@@ -163,8 +163,7 @@ impl<'i> SupportsCondition<'i> {
                     .map(|c| get_supported_features_internal(c))
                     .try_union_all(),
                 SupportsCondition::Declaration { value, .. } => {
-                    let mut input = ParserInput::new(&value);
-                    let mut parser = Parser::new(&mut input);
+                    let mut parser = Parser::new(&value);
                     if let Ok(tokens) = TokenList::parse(&mut parser, &Default::default(), 0) {
                         Some(tokens.get_features())
                     } else {
@@ -184,7 +183,7 @@ impl<'i> SupportsCondition<'i> {
 }
 
 impl<'i> Parse<'i> for SupportsCondition<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         if input
             .try_parse(|input| input.expect_ident_matching("not"))
             .is_ok()
@@ -200,20 +199,17 @@ impl<'i> Parse<'i> for SupportsCondition<'i> {
 
         loop {
             let condition = input.try_parse(|input| {
-                let location = input.current_source_location();
                 let s = input.expect_ident()?;
                 let found_type = match_ignore_ascii_case! { &s,
                   "and" => 1,
                   "or" => 2,
-                  _ => return Err(location.new_unexpected_token_error(
-                    cssparser::Token::Ident(s.clone())
-                  ))
+                  _ => return Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&cssparser::Token::Ident(s.clone())).into())))
                 };
 
                 if let Some(expected) = expected_type {
                     if found_type != expected {
                         return Err(
-                            location.new_unexpected_token_error(cssparser::Token::Ident(s.clone()))
+                            cssparser::ParseError::custom(ParserError::UnexpectedToken((&cssparser::Token::Ident(s.clone())).into()))
                         );
                     }
                 } else {
@@ -271,11 +267,8 @@ impl<'i> Parse<'i> for SupportsCondition<'i> {
 }
 
 impl<'i> SupportsCondition<'i> {
-    fn parse_in_parens<'t>(
-        input: &mut Parser<'i, 't>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse_in_parens(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         input.skip_whitespace();
-        let location = input.current_source_location();
         let pos = input.position();
         match input.next()? {
             Token::Function(f) => {
@@ -309,7 +302,11 @@ impl<'i> SupportsCondition<'i> {
                     return res;
                 }
             }
-            t => return Err(location.new_unexpected_token_error(t.clone())),
+            t => {
+                return Err(cssparser::ParseError::custom(ParserError::UnexpectedToken(
+                    t.into(),
+                )));
+            }
         };
 
         input
@@ -317,9 +314,9 @@ impl<'i> SupportsCondition<'i> {
         Ok(SupportsCondition::Unknown(input.slice_from(pos).into()))
     }
 
-    pub(crate) fn parse_declaration<'t>(
-        input: &mut Parser<'i, 't>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    pub(crate) fn parse_declaration(
+        input: &mut Parser<'i>,
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         let property_id = PropertyId::parse(input)?;
         input.expect_colon()?;
         input.skip_whitespace();

@@ -58,15 +58,12 @@ bitflags! {
 }
 
 impl<'i> Parse<'i> for TextTransformOther {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
-        let location = input.current_source_location();
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let ident = input.expect_ident()?;
         match_ignore_ascii_case! { &ident,
           "full-width" => Ok(TextTransformOther::FullWidth),
           "full-size-kana" => Ok(TextTransformOther::FullSizeKana),
-          _ => Err(location.new_unexpected_token_error(
-            cssparser::Token::Ident(ident.clone())
-          ))
+          _ => Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&cssparser::Token::Ident(ident.clone())).into())))
         }
     }
 }
@@ -103,7 +100,7 @@ pub struct TextTransform {
 }
 
 impl<'i> Parse<'i> for TextTransform {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut case = None;
         let mut other = TextTransformOther::empty();
 
@@ -307,7 +304,7 @@ pub struct TextIndent {
 }
 
 impl<'i> Parse<'i> for TextIndent {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut value = None;
         let mut hanging = false;
         let mut each_line = false;
@@ -350,7 +347,9 @@ impl<'i> Parse<'i> for TextIndent {
                 each_line,
             })
         } else {
-            Err(input.new_custom_error(ParserError::InvalidDeclaration))
+            Err(cssparser::ParseError::custom(
+                ParserError::InvalidDeclaration,
+            ))
         }
     }
 }
@@ -410,13 +409,12 @@ impl Default for TextDecorationLine {
 }
 
 impl<'i> Parse<'i> for TextDecorationLine {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut value = TextDecorationLine::empty();
         let mut any = false;
 
         loop {
-            let flag: Result<_, ParseError<'i, ParserError<'i>>> = input.try_parse(|input| {
-                let location = input.current_source_location();
+            let flag: Result<_, ParseError<ParserError<'i>>> = input.try_parse(|input| {
                 let ident = input.expect_ident()?;
                 Ok(match_ignore_ascii_case! { &ident,
                   "none" if value.is_empty() => TextDecorationLine::empty(),
@@ -426,9 +424,7 @@ impl<'i> Parse<'i> for TextDecorationLine {
                   "blink" =>TextDecorationLine::Blink,
                   "spelling-error" if value.is_empty() => TextDecorationLine::SpellingError,
                   "grammar-error" if value.is_empty() => TextDecorationLine::GrammarError,
-                  _ => return Err(location.new_unexpected_token_error(
-                    cssparser::Token::Ident(ident.clone())
-                  ))
+                  _ => return Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&cssparser::Token::Ident(ident.clone())).into())))
                 })
             });
 
@@ -441,7 +437,9 @@ impl<'i> Parse<'i> for TextDecorationLine {
         }
 
         if !any {
-            return Err(input.new_custom_error(ParserError::InvalidDeclaration));
+            return Err(cssparser::ParseError::custom(
+                ParserError::InvalidDeclaration,
+            ));
         }
 
         Ok(value)
@@ -541,7 +539,7 @@ define_shorthand! {
 }
 
 impl<'i> Parse<'i> for TextDecoration {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut line = None;
         let mut thickness = None;
         let mut style = None;
@@ -689,7 +687,7 @@ impl<'i> Default for TextEmphasisStyle<'i> {
 }
 
 impl<'i> Parse<'i> for TextEmphasisStyle<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         if input
             .try_parse(|input| input.expect_ident_matching("none"))
             .is_ok()
@@ -708,7 +706,9 @@ impl<'i> Parse<'i> for TextEmphasisStyle<'i> {
         }
 
         if shape.is_none() && fill.is_none() {
-            return Err(input.new_custom_error(ParserError::InvalidDeclaration));
+            return Err(cssparser::ParseError::custom(
+                ParserError::InvalidDeclaration,
+            ));
         }
 
         let fill = fill.unwrap_or(TextEmphasisFillMode::Filled);
@@ -754,7 +754,7 @@ define_shorthand! {
 }
 
 impl<'i> Parse<'i> for TextEmphasis<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut style = None;
         let mut color = None;
 
@@ -846,7 +846,7 @@ pub struct TextEmphasisPosition {
 }
 
 impl<'i> Parse<'i> for TextEmphasisPosition {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         if let Ok(horizontal) = input.try_parse(TextEmphasisPositionHorizontal::parse) {
             let vertical = TextEmphasisPositionVertical::parse(input)?;
             Ok(TextEmphasisPosition {
@@ -1195,7 +1195,7 @@ pub struct TextShadow {
 }
 
 impl<'i> Parse<'i> for TextShadow {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut color = None;
         let mut lengths = None;
 
@@ -1225,7 +1225,9 @@ impl<'i> Parse<'i> for TextShadow {
             break;
         }
 
-        let lengths = lengths.ok_or(input.new_error(BasicParseErrorKind::QualifiedRuleInvalid))?;
+        let lengths = lengths.ok_or(cssparser::ParseError::from_basic_kind(
+            BasicParseErrorKind::QualifiedRuleInvalid,
+        ))?;
         Ok(TextShadow {
             color: color.unwrap_or(CssColor::current_color()),
             x_offset: lengths.0,

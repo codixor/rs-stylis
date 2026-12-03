@@ -76,10 +76,14 @@ pub struct ParserOptions<'o, 'i> {
 
 impl<'o, 'i> ParserOptions<'o, 'i> {
     #[inline]
-    pub(crate) fn warn(&self, warning: ParseError<'i, ParserError<'i>>) {
+    pub(crate) fn warn(
+        &self,
+        warning: ParseError<ParserError<'i>>,
+        location: cssparser::SourceLocation,
+    ) {
         if let Some(warnings) = &self.warnings {
             if let Ok(mut warnings) = warnings.write() {
-                warnings.push(Error::from(warning, self.filename.clone()));
+                warnings.push(Error::at(warning, self.filename.clone(), location));
             }
         }
     }
@@ -253,15 +257,15 @@ impl<'a, 'o, 'i, T: crate::traits::AtRuleParser<'i>> AtRuleParser<'i>
     type AtRule = ();
     type Error = ParserError<'i>;
 
-    fn parse_prelude<'t>(
+    fn parse_prelude(
         &mut self,
         name: CowRcStr<'i>,
-        input: &mut Parser<'i, 't>,
-    ) -> Result<Self::Prelude, ParseError<'i, Self::Error>> {
+        input: &mut Parser<'i>,
+    ) -> Result<Self::Prelude, ParseError<Self::Error>> {
         match_ignore_ascii_case! { &*name,
           "import" => {
             if self.state > State::Imports {
-              return Err(input.new_custom_error(ParserError::UnexpectedImportRule))
+              return Err(cssparser::ParseError::custom(ParserError::UnexpectedImportRule))
             }
 
             let url = Url::parse_url_or_string(input)?;
@@ -287,7 +291,7 @@ impl<'a, 'o, 'i, T: crate::traits::AtRuleParser<'i>> AtRuleParser<'i>
           },
           "namespace" => {
             if self.state > State::Namespaces {
-              return Err(input.new_custom_error(ParserError::UnexpectedNamespaceRule))
+              return Err(cssparser::ParseError::custom(ParserError::UnexpectedNamespaceRule))
             }
 
             let prefix = input.try_parse(|input| input.expect_ident_cloned()).ok();
@@ -314,12 +318,12 @@ impl<'a, 'o, 'i, T: crate::traits::AtRuleParser<'i>> AtRuleParser<'i>
     }
 
     #[inline]
-    fn parse_block<'t>(
+    fn parse_block(
         &mut self,
         prelude: Self::Prelude,
         start: &ParserState,
-        input: &mut Parser<'i, 't>,
-    ) -> Result<Self::AtRule, ParseError<'i, Self::Error>> {
+        input: &mut Parser<'i>,
+    ) -> Result<Self::AtRule, ParseError<Self::Error>> {
         self.state = State::Body;
         AtRuleParser::parse_block(&mut self.nested(), prelude, start, input)
     }
@@ -403,10 +407,10 @@ impl<'a, 'o, 'i, T: crate::traits::AtRuleParser<'i>> QualifiedRuleParser<'i>
     type Error = ParserError<'i>;
 
     #[inline]
-    fn parse_prelude<'t>(
+    fn parse_prelude(
         &mut self,
-        input: &mut Parser<'i, 't>,
-    ) -> Result<Self::Prelude, ParseError<'i, Self::Error>> {
+        input: &mut Parser<'i>,
+    ) -> Result<Self::Prelude, ParseError<Self::Error>> {
         self.state = State::Body;
         let start = input.state();
         let prelude = QualifiedRuleParser::parse_prelude(&mut self.nested(), input)?;
@@ -415,12 +419,12 @@ impl<'a, 'o, 'i, T: crate::traits::AtRuleParser<'i>> QualifiedRuleParser<'i>
     }
 
     #[inline]
-    fn parse_block<'t>(
+    fn parse_block(
         &mut self,
         prelude: Self::Prelude,
         start: &ParserState,
-        input: &mut Parser<'i, 't>,
-    ) -> Result<Self::QualifiedRule, ParseError<'i, Self::Error>> {
+        input: &mut Parser<'i>,
+    ) -> Result<Self::QualifiedRule, ParseError<Self::Error>> {
         let selector_source = self.current_selector_source.take();
         let mut nested = self.nested();
         nested.current_selector_source = selector_source;
@@ -442,11 +446,11 @@ pub struct NestedRuleParser<'a, 'o, 'i, T: crate::traits::AtRuleParser<'i>> {
 }
 
 impl<'a, 'o, 'b, 'i, T: crate::traits::AtRuleParser<'i>> NestedRuleParser<'a, 'o, 'i, T> {
-    pub fn parse_nested<'t>(
+    pub fn parse_nested(
         &mut self,
-        input: &mut Parser<'i, 't>,
+        input: &mut Parser<'i>,
         is_style_rule: bool,
-    ) -> Result<(DeclarationBlock<'i>, CssRuleList<'i, T::AtRule>), ParseError<'i, ParserError<'i>>>
+    ) -> Result<(DeclarationBlock<'i>, CssRuleList<'i, T::AtRule>), ParseError<ParserError<'i>>>
     {
         let mut rules = CssRuleList(vec![]);
         let mut nested_parser = NestedRuleParser {
@@ -468,16 +472,16 @@ impl<'a, 'o, 'b, 'i, T: crate::traits::AtRuleParser<'i>> NestedRuleParser<'a, 'o
         while let Some(result) = iter.next() {
             match result {
                 Ok(()) => {}
-                Err((e, _)) => {
+                Err((e, _, location)) => {
                     if parse_declarations {
                         // A malformed item does not invalidate earlier declarations in this block.
-                        errors.push(e);
+                        errors.push((e, location));
                     } else {
                         if iter.parser.options.error_recovery {
-                            iter.parser.options.warn(e);
+                            iter.parser.options.warn(e, location);
                             continue;
                         }
-                        return Err(e);
+                        return Err(ParserError::located(e, location));
                     }
                 }
             }
@@ -486,11 +490,12 @@ impl<'a, 'o, 'b, 'i, T: crate::traits::AtRuleParser<'i>> NestedRuleParser<'a, 'o
         if parse_declarations {
             if !errors.is_empty() {
                 if self.options.error_recovery {
-                    for err in errors {
-                        self.options.warn(err);
+                    for (err, location) in errors {
+                        self.options.warn(err, location);
                     }
                 } else {
-                    return Err(errors.remove(0));
+                    let (err, location) = errors.remove(0);
+                    return Err(ParserError::located(err, location));
                 }
             }
         }
@@ -507,10 +512,10 @@ impl<'a, 'o, 'b, 'i, T: crate::traits::AtRuleParser<'i>> NestedRuleParser<'a, 'o
         ))
     }
 
-    fn parse_style_block<'t>(
+    fn parse_style_block(
         &mut self,
-        input: &mut Parser<'i, 't>,
-    ) -> Result<CssRuleList<'i, T::AtRule>, ParseError<'i, ParserError<'i>>> {
+        input: &mut Parser<'i>,
+    ) -> Result<CssRuleList<'i, T::AtRule>, ParseError<ParserError<'i>>> {
         let loc = input.current_source_location();
         let loc = Location {
             source_index: self.options.source_index,
@@ -549,11 +554,11 @@ impl<'a, 'o, 'b, 'i, T: crate::traits::AtRuleParser<'i>> AtRuleParser<'i>
     type AtRule = ();
     type Error = ParserError<'i>;
 
-    fn parse_prelude<'t>(
+    fn parse_prelude(
         &mut self,
         name: CowRcStr<'i>,
-        input: &mut Parser<'i, 't>,
-    ) -> Result<Self::Prelude, ParseError<'i, Self::Error>> {
+        input: &mut Parser<'i>,
+    ) -> Result<Self::Prelude, ParseError<Self::Error>> {
         let result = match_ignore_ascii_case! { &*name,
           "media" => {
             let media = MediaList::parse(input, &self.options)?;
@@ -569,7 +574,7 @@ impl<'a, 'o, 'b, 'i, T: crate::traits::AtRuleParser<'i>> AtRuleParser<'i>
           // "font-feature-values" => {
           //     if !cfg!(feature = "gecko") {
           //         // Support for this rule is not fully implemented in Servo yet.
-          //         return Err(input.new_custom_error(StyleParseErrorKind::UnsupportedAtRule(name.clone())))
+          //         return Err(cssparser::ParseError::custom(StyleParseErrorKind::UnsupportedAtRule(name.clone())))
           //     }
           //     let family_names = parse_family_name_list(self.context, input)?;
           //     Ok(AtRuleType::WithBlock(AtRuleBlockPrelude::FontFeatureValues(family_names)))
@@ -625,10 +630,10 @@ impl<'a, 'o, 'b, 'i, T: crate::traits::AtRuleParser<'i>> AtRuleParser<'i>
             input.parse_nested_block(|input| {
               // Firefox also allows an empty string as an argument...
               // https://github.com/mozilla/gecko-dev/blob/0077f2248712a1b45bf02f0f866449f663538164/servo/components/style/stylesheets/document_rule.rs#L303
-              let _ = input.try_parse(|input| -> Result<(), ParseError<'i, Self::Error>> {
+              let _ = input.try_parse(|input| -> Result<(), ParseError<Self::Error>> {
                 let s = input.expect_string()?;
                 if !s.is_empty() {
-                  return Err(input.new_custom_error(ParserError::InvalidValue))
+                  return Err(cssparser::ParseError::custom(ParserError::InvalidValue))
                 }
                 Ok(())
               });
@@ -695,7 +700,7 @@ impl<'a, 'o, 'b, 'i, T: crate::traits::AtRuleParser<'i>> AtRuleParser<'i>
             AtRulePrelude::ViewTransition
           },
           "nest" if self.is_in_style_rule => {
-            self.options.warn(input.new_custom_error(ParserError::DeprecatedNestRule));
+            self.options.warn(cssparser::ParseError::custom(ParserError::DeprecatedNestRule), input.current_source_location());
             let selector_parser = SelectorParser {
               is_nesting_allowed: true,
               options: &self.options,
@@ -705,7 +710,10 @@ impl<'a, 'o, 'b, 'i, T: crate::traits::AtRuleParser<'i>> AtRuleParser<'i>
           },
 
           "value" if self.options.css_modules.is_some() => {
-            return Err(input.new_custom_error(ParserError::DeprecatedCssModulesValueRule));
+            return Err(ParserError::located(
+              ParseError::custom(ParserError::DeprecatedCssModulesValueRule),
+              input.current_source_location(),
+            ));
           },
 
           "property" => {
@@ -717,7 +725,7 @@ impl<'a, 'o, 'b, 'i, T: crate::traits::AtRuleParser<'i>> AtRuleParser<'i>
         };
 
         if self.is_in_style_rule && !result.allowed_in_style_rule() {
-            return Err(input.new_error(BasicParseErrorKind::AtRuleInvalid(name.clone())));
+            return Err(ParseError::custom(ParserError::AtRuleInvalid(name.into())));
         }
 
         Ok(result)
@@ -764,12 +772,12 @@ impl<'a, 'o, 'b, 'i, T: crate::traits::AtRuleParser<'i>> AtRuleParser<'i>
         }
     }
 
-    fn parse_block<'t>(
+    fn parse_block(
         &mut self,
         prelude: Self::Prelude,
         start: &ParserState,
-        input: &mut Parser<'i, 't>,
-    ) -> Result<(), ParseError<'i, Self::Error>> {
+        input: &mut Parser<'i>,
+    ) -> Result<(), ParseError<Self::Error>> {
         let loc = self.loc(start);
         match prelude {
             AtRulePrelude::FontFace => {
@@ -890,7 +898,9 @@ impl<'a, 'o, 'b, 'i, T: crate::traits::AtRuleParser<'i>> AtRuleParser<'i>
                 } else if names.len() == 1 {
                     names.into_iter().next()
                 } else {
-                    return Err(input.new_error(BasicParseErrorKind::AtRuleBodyInvalid));
+                    return Err(cssparser::ParseError::from_basic_kind(
+                        BasicParseErrorKind::AtRuleBodyInvalid,
+                    ));
                 };
 
                 let rules = self.parse_style_block(input)?;
@@ -910,7 +920,9 @@ impl<'a, 'o, 'b, 'i, T: crate::traits::AtRuleParser<'i>> AtRuleParser<'i>
             | AtRulePrelude::CustomMedia(..)
             | AtRulePrelude::Charset => {
                 // These rules don't have blocks.
-                Err(input.new_unexpected_token_error(Token::CurlyBracketBlock))
+                Err(cssparser::ParseError::custom(ParserError::UnexpectedToken(
+                    (&Token::CurlyBracketBlock).into(),
+                )))
             }
             AtRulePrelude::StartingStyle => {
                 let rules = self.parse_style_block(input)?;
@@ -978,10 +990,10 @@ impl<'a, 'o, 'b, 'i, T: crate::traits::AtRuleParser<'i>> QualifiedRuleParser<'i>
     type QualifiedRule = ();
     type Error = ParserError<'i>;
 
-    fn parse_prelude<'t>(
+    fn parse_prelude(
         &mut self,
-        input: &mut Parser<'i, 't>,
-    ) -> Result<Self::Prelude, ParseError<'i, Self::Error>> {
+        input: &mut Parser<'i>,
+    ) -> Result<Self::Prelude, ParseError<Self::Error>> {
         let start = input.state();
         let selector_parser = SelectorParser {
             is_nesting_allowed: true,
@@ -1007,12 +1019,12 @@ impl<'a, 'o, 'b, 'i, T: crate::traits::AtRuleParser<'i>> QualifiedRuleParser<'i>
         Ok(selectors)
     }
 
-    fn parse_block<'t>(
+    fn parse_block(
         &mut self,
         selectors: Self::Prelude,
         start: &ParserState,
-        input: &mut Parser<'i, 't>,
-    ) -> Result<(), ParseError<'i, Self::Error>> {
+        input: &mut Parser<'i>,
+    ) -> Result<(), ParseError<Self::Error>> {
         let loc = self.loc(start);
         let (declarations, rules) = self.parse_nested(input, true)?;
         self.rules.0.push(CssRule::Style(StyleRule {
@@ -1034,12 +1046,12 @@ impl<'a, 'o, 'i, T: crate::traits::AtRuleParser<'i>> cssparser::DeclarationParse
     type Declaration = ();
     type Error = ParserError<'i>;
 
-    fn parse_value<'t>(
+    fn parse_value(
         &mut self,
         name: CowRcStr<'i>,
-        input: &mut cssparser::Parser<'i, 't>,
+        input: &mut cssparser::Parser<'i>,
         _start: &cssparser::ParserState,
-    ) -> Result<Self::Declaration, cssparser::ParseError<'i, Self::Error>> {
+    ) -> Result<Self::Declaration, cssparser::ParseError<Self::Error>> {
         if self.rules.0.is_empty() {
             parse_declaration(
                 name,
@@ -1095,56 +1107,57 @@ impl<'a, 'o, 'b, 'i, T: crate::traits::AtRuleParser<'i>> RuleBodyItemParser<'i, 
     }
 }
 
-fn parse_custom_at_rule_prelude<'i, 't, T: crate::traits::AtRuleParser<'i>>(
+fn parse_custom_at_rule_prelude<'i, T: crate::traits::AtRuleParser<'i>>(
     name: &CowRcStr<'i>,
-    input: &mut Parser<'i, 't>,
+    input: &mut Parser<'i>,
     options: &ParserOptions<'_, 'i>,
     at_rule_parser: &mut T,
-) -> Result<AtRulePrelude<'i, T::Prelude>, ParseError<'i, ParserError<'i>>> {
+) -> Result<AtRulePrelude<'i, T::Prelude>, ParseError<ParserError<'i>>> {
     match at_rule_parser.parse_prelude(name.clone(), input, options) {
         Ok(prelude) => return Ok(AtRulePrelude::Custom(prelude)),
         Err(ParseError {
-            kind: ParseErrorKind::Basic(BasicParseErrorKind::AtRuleInvalid(..)),
+            kind: ParseErrorKind::Basic(BasicParseErrorKind::AtRuleInvalid),
             ..
         }) => {}
         Err(err) => {
             return Err(match &err.kind {
                 ParseErrorKind::Basic(kind) => ParseError {
                     kind: ParseErrorKind::Basic(kind.clone()),
-                    location: err.location,
                 },
-                _ => input.new_custom_error(ParserError::AtRulePreludeInvalid),
+                _ => cssparser::ParseError::custom(ParserError::AtRulePreludeInvalid),
             });
         }
     }
 
-    options.warn(input.new_error(BasicParseErrorKind::AtRuleInvalid(name.clone())));
+    options.warn(
+        ParseError::custom(ParserError::AtRuleInvalid(name.clone().into())),
+        input.current_source_location(),
+    );
     input.skip_whitespace();
     let tokens = TokenList::parse(input, &options, 0)?;
     Ok(AtRulePrelude::Unknown(name.into(), tokens))
 }
 
-fn parse_custom_at_rule_body<'i, 't, T: crate::traits::AtRuleParser<'i>>(
+fn parse_custom_at_rule_body<'i, T: crate::traits::AtRuleParser<'i>>(
     prelude: T::Prelude,
-    input: &mut Parser<'i, 't>,
+    input: &mut Parser<'i>,
     start: &ParserState,
     options: &ParserOptions<'_, 'i>,
     at_rule_parser: &mut T,
     is_nested: bool,
-) -> Result<CssRule<'i, T::AtRule>, ParseError<'i, ParserError<'i>>> {
+) -> Result<CssRule<'i, T::AtRule>, ParseError<ParserError<'i>>> {
     at_rule_parser
         .parse_block(prelude, start, input, options, is_nested)
         .map(|prelude| CssRule::Custom(prelude))
         .map_err(|err| match &err.kind {
             ParseErrorKind::Basic(kind) => ParseError {
                 kind: ParseErrorKind::Basic(kind.clone()),
-                location: err.location,
             },
-            _ => input.new_error(BasicParseErrorKind::AtRuleBodyInvalid),
+            _ => cssparser::ParseError::from_basic_kind(BasicParseErrorKind::AtRuleBodyInvalid),
         })
 }
 
-fn parse_custom_at_rule_without_block<'i, 't, T: crate::traits::AtRuleParser<'i>>(
+fn parse_custom_at_rule_without_block<'i, T: crate::traits::AtRuleParser<'i>>(
     prelude: T::Prelude,
     start: &ParserState,
     options: &ParserOptions<'_, 'i>,
@@ -1156,11 +1169,11 @@ fn parse_custom_at_rule_without_block<'i, 't, T: crate::traits::AtRuleParser<'i>
         .map(|prelude| CssRule::Custom(prelude))
 }
 
-pub fn parse_rule_list<'a, 'o, 'i, 't, T: crate::traits::AtRuleParser<'i>>(
-    input: &mut Parser<'i, 't>,
+pub fn parse_rule_list<'a, 'o, 'i, T: crate::traits::AtRuleParser<'i>>(
+    input: &mut Parser<'i>,
     options: &'a ParserOptions<'o, 'i>,
     at_rule_parser: &mut T,
-) -> Result<CssRuleList<'i, T::AtRule>, ParseError<'i, ParserError<'i>>> {
+) -> Result<CssRuleList<'i, T::AtRule>, ParseError<ParserError<'i>>> {
     let mut parser = NestedRuleParser {
         options,
         at_rule_parser,
@@ -1178,12 +1191,12 @@ pub fn parse_rule_list<'a, 'o, 'i, 't, T: crate::traits::AtRuleParser<'i>>(
     Ok(rules)
 }
 
-pub fn parse_style_block<'a, 'o, 'i, 't, T: crate::traits::AtRuleParser<'i>>(
-    input: &mut Parser<'i, 't>,
+pub fn parse_style_block<'a, 'o, 'i, T: crate::traits::AtRuleParser<'i>>(
+    input: &mut Parser<'i>,
     options: &'a ParserOptions<'o, 'i>,
     at_rule_parser: &mut T,
     is_nested: bool,
-) -> Result<CssRuleList<'i, T::AtRule>, ParseError<'i, ParserError<'i>>> {
+) -> Result<CssRuleList<'i, T::AtRule>, ParseError<ParserError<'i>>> {
     let mut parser = NestedRuleParser {
         options,
         at_rule_parser,

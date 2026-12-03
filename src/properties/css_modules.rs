@@ -34,7 +34,7 @@ pub enum Specifier<'i> {
 }
 
 impl<'i> Parse<'i> for Composes<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let loc = input.current_source_location();
         let mut names = SmallVec::new();
         while let Ok(name) = input.try_parse(parse_one_ident) {
@@ -42,7 +42,9 @@ impl<'i> Parse<'i> for Composes<'i> {
         }
 
         if names.is_empty() {
-            return Err(input.new_custom_error(ParserError::InvalidDeclaration));
+            return Err(cssparser::ParseError::custom(
+                ParserError::InvalidDeclaration,
+            ));
         }
 
         let from = if input
@@ -62,9 +64,9 @@ impl<'i> Parse<'i> for Composes<'i> {
     }
 }
 
-fn parse_one_ident<'i, 't>(
-    input: &mut Parser<'i, 't>,
-) -> Result<CustomIdent<'i>, ParseError<'i, ParserError<'i>>> {
+fn parse_one_ident<'i>(
+    input: &mut Parser<'i>,
+) -> Result<CustomIdent<'i>, ParseError<ParserError<'i>>> {
     let name = CustomIdent::parse(input)?;
     if name.0.eq_ignore_ascii_case("from") {
         return Err(input.new_error_for_next_token());
@@ -98,7 +100,7 @@ impl ToCss for Composes<'_> {
 }
 
 impl<'i> Parse<'i> for Specifier<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         if let Ok(file) = input.try_parse(|input| input.expect_string_cloned()) {
             Ok(Specifier::File(file.into()))
         } else {

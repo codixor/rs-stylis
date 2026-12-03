@@ -5,7 +5,7 @@ use super::parser::tests::{
 };
 use super::parser::{NestingRequirement, ParseErrorRecovery, SelectorList};
 use super::{Element, OpaqueElement};
-use cssparser::{Parser, ParserInput};
+use cssparser::Parser;
 
 // A flat row of four siblings. Only elements 0, 2 and 3 have class "on".
 #[derive(Clone, Debug)]
@@ -100,10 +100,9 @@ impl<'i> Element<'i> for Sibling {
 }
 
 fn parse(css: &str) -> SelectorList<'_, DummySelectorImpl> {
-    let mut input = ParserInput::new(css);
     SelectorList::parse(
         &DummyParser::default(),
-        &mut Parser::new(&mut input),
+        &mut Parser::new(css),
         ParseErrorRecovery::DiscardList,
         NestingRequirement::None,
     )

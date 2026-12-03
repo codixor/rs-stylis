@@ -6,8 +6,19 @@ for a complete stylesheet and `StyleAttribute` for an inline declaration list.
 
 ## Minify a stylesheet
 
-Add `rs-stylis = "0.2"` to your Cargo dependencies. The crate requires Rust
+Add `rs-stylis = "0.3"` to your Cargo dependencies. The crate requires Rust
 1.100 or later.
+
+If your application passes parser types across the crate boundary, upgrade
+its direct `cssparser` dependency to 0.38. The optional `browserslist` feature
+now uses `browserslist-rs` 0.23 for `BrowserslistConfig`. Cargo selects
+`rs-stylis-derive` 0.3 automatically.
+
+Construct a CSS cursor with `cssparser::Parser::new(source)`. The cursor now
+owns its parsing state. When an exact position is unavailable, diagnostics
+use the start of the innermost failing item. For low-level errors, pass the
+iterator position to `Error::at`. A bare cssparser error may have no position
+or token text.
 
 ```rust
 use rs_stylis::{MinifyOptions, ParserOptions, PrinterOptions, StyleSheet};

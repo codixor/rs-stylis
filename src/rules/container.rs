@@ -149,10 +149,10 @@ impl FeatureToCss for ScrollStateFeatureId {
 
 impl<'i> QueryCondition<'i> for ContainerCondition<'i> {
     #[inline]
-    fn parse_feature<'t>(
-        input: &mut Parser<'i, 't>,
+    fn parse_feature(
+        input: &mut Parser<'i>,
         options: &ParserOptions<'_, 'i>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         let feature = QueryFeature::parse_with_options(input, options)?;
         Ok(Self::Feature(feature))
     }
@@ -170,10 +170,10 @@ impl<'i> QueryCondition<'i> for ContainerCondition<'i> {
         }
     }
 
-    fn parse_style_query<'t>(
-        input: &mut Parser<'i, 't>,
+    fn parse_style_query(
+        input: &mut Parser<'i>,
         options: &ParserOptions<'_, 'i>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         input.parse_nested_block(|input| {
             if let Ok(res) = input.try_parse(|input| {
                 parse_query_condition(input, QueryConditionFlags::ALLOW_OR, options)
@@ -185,10 +185,10 @@ impl<'i> QueryCondition<'i> for ContainerCondition<'i> {
         })
     }
 
-    fn parse_scroll_state_query<'t>(
-        input: &mut Parser<'i, 't>,
+    fn parse_scroll_state_query(
+        input: &mut Parser<'i>,
         options: &ParserOptions<'_, 'i>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         input.parse_nested_block(|input| {
             if let Ok(res) = input.try_parse(|input| {
                 parse_query_condition(input, QueryConditionFlags::ALLOW_OR, options)
@@ -216,10 +216,10 @@ impl<'i> QueryCondition<'i> for ContainerCondition<'i> {
 
 impl<'i> QueryCondition<'i> for ScrollStateQuery<'i> {
     #[inline]
-    fn parse_feature<'t>(
-        input: &mut Parser<'i, 't>,
+    fn parse_feature(
+        input: &mut Parser<'i>,
         options: &ParserOptions<'_, 'i>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         let feature = QueryFeature::parse_with_options(input, options)?;
         Ok(Self::Feature(feature))
     }
@@ -248,10 +248,10 @@ impl<'i> QueryCondition<'i> for ScrollStateQuery<'i> {
 
 impl<'i> QueryCondition<'i> for StyleQuery<'i> {
     #[inline]
-    fn parse_feature<'t>(
-        input: &mut Parser<'i, 't>,
+    fn parse_feature(
+        input: &mut Parser<'i>,
         options: &ParserOptions<'_, 'i>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         let property_id = PropertyId::parse(input)?;
         if input.try_parse(|input| input.expect_colon()).is_ok() {
             input.skip_whitespace();
@@ -286,10 +286,10 @@ impl<'i> QueryCondition<'i> for StyleQuery<'i> {
 }
 
 impl<'i> ParseWithOptions<'i> for ContainerCondition<'i> {
-    fn parse_with_options<'t>(
-        input: &mut Parser<'i, 't>,
+    fn parse_with_options(
+        input: &mut Parser<'i>,
         options: &ParserOptions<'_, 'i>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         input
             .try_parse(|input| {
                 parse_query_condition(
@@ -302,7 +302,7 @@ impl<'i> ParseWithOptions<'i> for ContainerCondition<'i> {
             })
             .or_else(|e| {
                 if options.error_recovery {
-                    options.warn(e);
+                    options.warn(e, input.current_source_location());
                     Ok(ContainerCondition::Unknown(TokenList::parse(
                         input, options, 0,
                     )?))
@@ -406,10 +406,10 @@ impl<'i> ToCss for ScrollStateQuery<'i> {
 pub struct ContainerName<'i>(pub CustomIdent<'i>);
 
 impl<'i> Parse<'i> for ContainerName<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let ident = CustomIdent::parse(input)?;
         match_ignore_ascii_case! { &*ident.0,
-          "none" | "and" | "not" | "or" => Err(input.new_unexpected_token_error(Token::Ident(ident.0.as_ref().to_owned().into()))),
+          "none" | "and" | "not" | "or" => Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&Token::Ident(ident.0.as_ref().to_owned().into())).into()))),
           _ => Ok(ContainerName(ident))
         }
     }

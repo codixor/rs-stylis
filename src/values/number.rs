@@ -15,12 +15,12 @@ use cssparser::*;
 pub type CSSNumber = f32;
 
 impl<'i> Parse<'i> for CSSNumber {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         match input.try_parse(Calc::parse) {
             Ok(Calc::Value(v)) => return Ok(*v),
             Ok(Calc::Number(n)) => return Ok(n),
             // Numbers are always compatible, so they will always compute to a value.
-            Ok(_) => return Err(input.new_custom_error(ParserError::InvalidValue)),
+            Ok(_) => return Err(cssparser::ParseError::custom(ParserError::InvalidValue)),
             _ => {}
         }
 
@@ -106,7 +106,7 @@ impl_try_from_angle!(CSSNumber);
 pub type CSSInteger = i32;
 
 impl<'i> Parse<'i> for CSSInteger {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         // TODO: calc??
         let integer = input.expect_integer()?;
         Ok(integer)

@@ -33,7 +33,7 @@ pub struct BoxShadow {
 }
 
 impl<'i> Parse<'i> for BoxShadow {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut color = None;
         let mut lengths = None;
         let mut inset = false;
@@ -74,7 +74,9 @@ impl<'i> Parse<'i> for BoxShadow {
             break;
         }
 
-        let lengths = lengths.ok_or(input.new_error(BasicParseErrorKind::QualifiedRuleInvalid))?;
+        let lengths = lengths.ok_or(cssparser::ParseError::from_basic_kind(
+            BasicParseErrorKind::QualifiedRuleInvalid,
+        ))?;
         Ok(BoxShadow {
             color: color.unwrap_or(CssColor::current_color()),
             x_offset: lengths.0,

@@ -40,10 +40,10 @@ impl<'i> MediaList<'i> {
     }
 
     /// Parse a media query list from CSS.
-    pub fn parse<'t>(
-        input: &mut Parser<'i, 't>,
+    pub fn parse(
+        input: &mut Parser<'i>,
         options: &ParserOptions<'_, 'i>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         let start = input.state();
         let mut media_queries = vec![];
         if input.is_exhausted() {
@@ -241,7 +241,7 @@ impl<'i> Into<CowArcStr<'i>> for MediaType<'i> {
 }
 
 impl<'i> Parse<'i> for MediaType<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let name: CowArcStr = input.expect_ident()?.into();
         Ok(Self::from(name))
     }
@@ -260,12 +260,12 @@ pub struct MediaQuery<'i> {
 }
 
 impl<'i> ParseWithOptions<'i> for MediaQuery<'i> {
-    fn parse_with_options<'t>(
-        input: &mut Parser<'i, 't>,
+    fn parse_with_options(
+        input: &mut Parser<'i>,
         options: &ParserOptions<'_, 'i>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         let (qualifier, explicit_media_type) = input
-            .try_parse(|input| -> Result<_, ParseError<'i, ParserError<'i>>> {
+            .try_parse(|input| -> Result<_, ParseError<ParserError<'i>>> {
                 let qualifier = input.try_parse(Qualifier::parse).ok();
                 let media_type = MediaType::parse(input)?;
                 Ok((qualifier, Some(media_type)))
@@ -478,23 +478,23 @@ pub enum MediaCondition<'i> {
 
 /// A trait for conditions such as media queries and container queries.
 pub(crate) trait QueryCondition<'i>: Sized {
-    fn parse_feature<'t>(
-        input: &mut Parser<'i, 't>,
+    fn parse_feature(
+        input: &mut Parser<'i>,
         options: &ParserOptions<'_, 'i>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>>;
+    ) -> Result<Self, ParseError<ParserError<'i>>>;
     fn create_negation(condition: Box<Self>) -> Self;
     fn create_operation(operator: Operator, conditions: Vec<Self>) -> Self;
-    fn parse_style_query<'t>(
-        input: &mut Parser<'i, 't>,
+    fn parse_style_query(
+        input: &mut Parser<'i>,
         _options: &ParserOptions<'_, 'i>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         Err(input.new_error_for_next_token())
     }
 
-    fn parse_scroll_state_query<'t>(
-        input: &mut Parser<'i, 't>,
+    fn parse_scroll_state_query(
+        input: &mut Parser<'i>,
         _options: &ParserOptions<'_, 'i>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         Err(input.new_error_for_next_token())
     }
 
@@ -503,10 +503,10 @@ pub(crate) trait QueryCondition<'i>: Sized {
 
 impl<'i> QueryCondition<'i> for MediaCondition<'i> {
     #[inline]
-    fn parse_feature<'t>(
-        input: &mut Parser<'i, 't>,
+    fn parse_feature(
+        input: &mut Parser<'i>,
         options: &ParserOptions<'_, 'i>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         let feature = MediaFeature::parse_with_options(input, options)?;
         Ok(Self::Feature(feature))
     }
@@ -549,16 +549,16 @@ bitflags! {
 
 impl<'i> MediaCondition<'i> {
     /// Parse a single media condition.
-    fn parse_with_flags<'t>(
-        input: &mut Parser<'i, 't>,
+    fn parse_with_flags(
+        input: &mut Parser<'i>,
         flags: QueryConditionFlags,
         options: &ParserOptions<'_, 'i>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         input
             .try_parse(|input| parse_query_condition(input, flags, options))
             .or_else(|e| {
                 if options.error_recovery {
-                    options.warn(e);
+                    options.warn(e, input.current_source_location());
                     Ok(MediaCondition::Unknown(TokenList::parse(
                         input, options, 0,
                     )?))
@@ -622,21 +622,20 @@ impl<'i> MediaCondition<'i> {
 }
 
 impl<'i> ParseWithOptions<'i> for MediaCondition<'i> {
-    fn parse_with_options<'t>(
-        input: &mut Parser<'i, 't>,
+    fn parse_with_options(
+        input: &mut Parser<'i>,
         options: &ParserOptions<'_, 'i>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         Self::parse_with_flags(input, QueryConditionFlags::ALLOW_OR, options)
     }
 }
 
 /// Parse a single query condition.
-pub(crate) fn parse_query_condition<'t, 'i, P: QueryCondition<'i>>(
-    input: &mut Parser<'i, 't>,
+pub(crate) fn parse_query_condition<'i, P: QueryCondition<'i>>(
+    input: &mut Parser<'i>,
     flags: QueryConditionFlags,
     options: &ParserOptions<'_, 'i>,
-) -> Result<P, ParseError<'i, ParserError<'i>>> {
-    let location = input.current_source_location();
+) -> Result<P, ParseError<ParserError<'i>>> {
     enum QueryFunction {
         None,
         Style,
@@ -658,7 +657,11 @@ pub(crate) fn parse_query_condition<'t, 'i, P: QueryCondition<'i>>(
         {
             (false, QueryFunction::ScrollState)
         }
-        ref t => return Err(location.new_unexpected_token_error(t.clone())),
+        ref t => {
+            return Err(cssparser::ParseError::custom(ParserError::UnexpectedToken(
+                t.into(),
+            )));
+        }
     };
 
     let first_condition = match (is_negation, function) {
@@ -685,7 +688,9 @@ pub(crate) fn parse_query_condition<'t, 'i, P: QueryCondition<'i>>(
     };
 
     if !flags.contains(QueryConditionFlags::ALLOW_OR) && operator == Operator::Or {
-        return Err(location.new_unexpected_token_error(Token::Ident("or".into())));
+        return Err(cssparser::ParseError::custom(ParserError::UnexpectedToken(
+            (&Token::Ident("or".into())).into(),
+        )));
     }
 
     let mut conditions = vec![];
@@ -707,12 +712,11 @@ pub(crate) fn parse_query_condition<'t, 'i, P: QueryCondition<'i>>(
 }
 
 /// Parse a media condition in parentheses, or a style() function.
-fn parse_parens_or_function<'t, 'i, P: QueryCondition<'i>>(
-    input: &mut Parser<'i, 't>,
+fn parse_parens_or_function<'i, P: QueryCondition<'i>>(
+    input: &mut Parser<'i>,
     flags: QueryConditionFlags,
     options: &ParserOptions<'_, 'i>,
-) -> Result<P, ParseError<'i, ParserError<'i>>> {
-    let location = input.current_source_location();
+) -> Result<P, ParseError<ParserError<'i>>> {
     match *input.next()? {
         Token::ParenthesisBlock => parse_paren_block(input, flags, options),
         Token::Function(ref f)
@@ -727,19 +731,25 @@ fn parse_parens_or_function<'t, 'i, P: QueryCondition<'i>>(
         {
             P::parse_scroll_state_query(input, options)
         }
-        ref t => return Err(location.new_unexpected_token_error(t.clone())),
+        ref t => {
+            return Err(cssparser::ParseError::custom(ParserError::UnexpectedToken(
+                t.into(),
+            )));
+        }
     }
 }
 
-fn parse_paren_block<'t, 'i, P: QueryCondition<'i>>(
-    input: &mut Parser<'i, 't>,
+fn parse_paren_block<'i, P: QueryCondition<'i>>(
+    input: &mut Parser<'i>,
     flags: QueryConditionFlags,
     options: &ParserOptions<'_, 'i>,
-) -> Result<P, ParseError<'i, ParserError<'i>>> {
+) -> Result<P, ParseError<ParserError<'i>>> {
     input.parse_nested_block(|input| {
         // Detect empty brackets and provide a clearer error message.
         if input.is_exhausted() {
-            return Err(input.new_custom_error(ParserError::EmptyBracketInCondition));
+            return Err(cssparser::ParseError::custom(
+                ParserError::EmptyBracketInCondition,
+            ));
         }
 
         if let Ok(inner) = input
@@ -946,10 +956,10 @@ impl<'i, FeatureId> ParseWithOptions<'i> for QueryFeature<'i, FeatureId>
 where
     FeatureId: for<'x> Parse<'x> + std::fmt::Debug + PartialEq + ValueType + Clone,
 {
-    fn parse_with_options<'t>(
-        input: &mut Parser<'i, 't>,
+    fn parse_with_options(
+        input: &mut Parser<'i>,
         options: &ParserOptions<'_, 'i>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         match input.try_parse(|input| Self::parse_name_first(input, options)) {
             Ok(res) => Ok(res),
             Err(
@@ -967,10 +977,10 @@ impl<'i, FeatureId> QueryFeature<'i, FeatureId>
 where
     FeatureId: for<'x> Parse<'x> + std::fmt::Debug + PartialEq + ValueType + Clone,
 {
-    fn parse_name_first<'t>(
-        input: &mut Parser<'i, 't>,
+    fn parse_name_first(
+        input: &mut Parser<'i>,
         options: &ParserOptions<'_, 'i>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         let state = input.state();
         let (name, legacy_op) = MediaFeatureName::parse(input)?;
 
@@ -981,24 +991,30 @@ where
         };
 
         if operator.is_some() && legacy_op.is_some() {
-            return Err(input.new_custom_error(ParserError::InvalidMediaQuery));
+            return Err(cssparser::ParseError::custom(
+                ParserError::InvalidMediaQuery,
+            ));
         }
 
         let value = MediaFeatureValue::parse(input, name.value_type())?;
         if !value.check_type(name.value_type()) {
             if options.error_recovery {
-                options.warn(ParseError {
-                    kind: ParseErrorKind::Custom(ParserError::InvalidMediaQuery),
-                    location: input.current_source_location(),
-                });
+                options.warn(
+                    ParseError::custom(ParserError::InvalidMediaQuery),
+                    input.current_source_location(),
+                );
             } else {
-                return Err(input.new_custom_error(ParserError::InvalidMediaQuery));
+                return Err(cssparser::ParseError::custom(
+                    ParserError::InvalidMediaQuery,
+                ));
             }
         }
 
         if let Some(operator) = operator.or(legacy_op) {
             if !name.value_type().allows_ranges() {
-                return Err(input.new_custom_error(ParserError::InvalidMediaQuery));
+                return Err(cssparser::ParseError::custom(
+                    ParserError::InvalidMediaQuery,
+                ));
             }
 
             Ok(QueryFeature::Range {
@@ -1015,20 +1031,22 @@ where
         }
     }
 
-    fn parse_value_first<'t>(
-        input: &mut Parser<'i, 't>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse_value_first(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         // We need to find the feature name first so we know the type.
         let start = input.state();
         let name = loop {
             if let Ok((name, legacy_op)) = MediaFeatureName::parse(input) {
                 if legacy_op.is_some() {
-                    return Err(input.new_custom_error(ParserError::InvalidMediaQuery));
+                    return Err(cssparser::ParseError::custom(
+                        ParserError::InvalidMediaQuery,
+                    ));
                 }
                 break name;
             }
             if input.is_exhausted() {
-                return Err(input.new_custom_error(ParserError::InvalidMediaQuery));
+                return Err(cssparser::ParseError::custom(
+                    ParserError::InvalidMediaQuery,
+                ));
             }
         };
 
@@ -1045,7 +1063,9 @@ where
         }
 
         if !name.value_type().allows_ranges() || !value.check_type(name.value_type()) {
-            return Err(input.new_custom_error(ParserError::InvalidMediaQuery));
+            return Err(cssparser::ParseError::custom(
+                ParserError::InvalidMediaQuery,
+            ));
         }
 
         if let Ok(end_operator) = input.try_parse(|input| consume_operation_or_colon(input, false))
@@ -1065,12 +1085,18 @@ where
                 | (MediaFeatureComparison::LessThan, MediaFeatureComparison::LessThanEqual)
                 | (MediaFeatureComparison::LessThanEqual, MediaFeatureComparison::LessThanEqual)
                 | (MediaFeatureComparison::LessThanEqual, MediaFeatureComparison::LessThan) => {}
-                _ => return Err(input.new_custom_error(ParserError::InvalidMediaQuery)),
+                _ => {
+                    return Err(cssparser::ParseError::custom(
+                        ParserError::InvalidMediaQuery,
+                    ));
+                }
             };
 
             let end_value = MediaFeatureValue::parse(input, name.value_type())?;
             if !end_value.check_type(name.value_type()) {
-                return Err(input.new_custom_error(ParserError::InvalidMediaQuery));
+                return Err(cssparser::ParseError::custom(
+                    ParserError::InvalidMediaQuery,
+                ));
             }
 
             Ok(QueryFeature::Interval {
@@ -1215,9 +1241,9 @@ pub enum MediaFeatureName<'i, FeatureId> {
 
 impl<'i, FeatureId: for<'x> Parse<'x>> MediaFeatureName<'i, FeatureId> {
     /// Parses a media feature name.
-    pub fn parse<'t>(
-        input: &mut Parser<'i, 't>,
-    ) -> Result<(Self, Option<MediaFeatureComparison>), ParseError<'i, ParserError<'i>>> {
+    pub fn parse(
+        input: &mut Parser<'i>,
+    ) -> Result<(Self, Option<MediaFeatureComparison>), ParseError<ParserError<'i>>> {
         let ident = input.expect_ident()?;
 
         if ident.starts_with("--") {
@@ -1606,10 +1632,10 @@ impl<'i> MediaFeatureValue<'i> {
 impl<'i> MediaFeatureValue<'i> {
     /// Parses a single media query feature value, with an expected type.
     /// If the type is unknown, pass MediaFeatureType::Unknown instead.
-    pub fn parse<'t>(
-        input: &mut Parser<'i, 't>,
+    pub fn parse(
+        input: &mut Parser<'i>,
         expected_type: MediaFeatureType,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         if let Ok(value) = input.try_parse(|input| Self::parse_known(input, expected_type)) {
             return Ok(value);
         }
@@ -1617,15 +1643,15 @@ impl<'i> MediaFeatureValue<'i> {
         Self::parse_unknown(input)
     }
 
-    fn parse_known<'t>(
-        input: &mut Parser<'i, 't>,
+    fn parse_known(
+        input: &mut Parser<'i>,
         expected_type: MediaFeatureType,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         match expected_type {
             MediaFeatureType::Boolean => {
                 let value = CSSInteger::parse(input)?;
                 if value != 0 && value != 1 {
-                    return Err(input.new_custom_error(ParserError::InvalidValue));
+                    return Err(cssparser::ParseError::custom(ParserError::InvalidValue));
                 }
                 Ok(MediaFeatureValue::Boolean(value == 1))
             }
@@ -1637,13 +1663,13 @@ impl<'i> MediaFeatureValue<'i> {
             }
             MediaFeatureType::Ratio => Ok(MediaFeatureValue::Ratio(Ratio::parse(input)?)),
             MediaFeatureType::Ident => Ok(MediaFeatureValue::Ident(Ident::parse(input)?)),
-            MediaFeatureType::Unknown => Err(input.new_custom_error(ParserError::InvalidValue)),
+            MediaFeatureType::Unknown => {
+                Err(cssparser::ParseError::custom(ParserError::InvalidValue))
+            }
         }
     }
 
-    fn parse_unknown<'t>(
-        input: &mut Parser<'i, 't>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse_unknown(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         // Ratios are ambiguous with numbers because the second param is optional (e.g. 2/1 == 2).
         // We require the / delimiter when parsing ratios so that 2/1 ends up as a ratio and 2 is
         // parsed as a number.
@@ -1703,18 +1729,20 @@ impl<'i> ToCss for MediaFeatureValue<'i> {
 }
 
 /// Consumes an operation or a colon, or returns an error.
-fn consume_operation_or_colon<'i, 't>(
-    input: &mut Parser<'i, 't>,
+fn consume_operation_or_colon<'i>(
+    input: &mut Parser<'i>,
     allow_colon: bool,
-) -> Result<Option<MediaFeatureComparison>, ParseError<'i, ParserError<'i>>> {
-    let location = input.current_source_location();
+) -> Result<Option<MediaFeatureComparison>, ParseError<ParserError<'i>>> {
     let first_delim = {
-        let location = input.current_source_location();
         let next_token = input.next()?;
         match next_token {
             Token::Colon if allow_colon => return Ok(None),
             Token::Delim(oper) => oper,
-            t => return Err(location.new_unexpected_token_error(t.clone())),
+            t => {
+                return Err(cssparser::ParseError::custom(ParserError::UnexpectedToken(
+                    t.into(),
+                )));
+            }
         }
     };
     Ok(Some(match first_delim {
@@ -1733,7 +1761,11 @@ fn consume_operation_or_colon<'i, 't>(
                 MediaFeatureComparison::LessThan
             }
         }
-        d => return Err(location.new_unexpected_token_error(Token::Delim(*d))),
+        d => {
+            return Err(cssparser::ParseError::custom(ParserError::UnexpectedToken(
+                (&Token::Delim(*d)).into(),
+            )));
+        }
     }))
 }
 

@@ -37,11 +37,11 @@ pub struct CustomProperty<'i> {
 
 impl<'i> CustomProperty<'i> {
     /// Parses a custom property with the given name.
-    pub fn parse<'t>(
+    pub fn parse(
         name: CustomPropertyName<'i>,
-        input: &mut Parser<'i, 't>,
+        input: &mut Parser<'i>,
         options: &ParserOptions<'_, 'i>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         let value = input.parse_until_before(Delimiter::Bang | Delimiter::Semicolon, |input| {
             TokenList::parse(input, options, 0)
         })?;
@@ -111,11 +111,11 @@ pub struct UnparsedProperty<'i> {
 
 impl<'i> UnparsedProperty<'i> {
     /// Parses a property with the given id as a token list.
-    pub fn parse<'t>(
+    pub fn parse(
         property_id: PropertyId<'i>,
-        input: &mut Parser<'i, 't>,
+        input: &mut Parser<'i>,
         options: &ParserOptions<'_, 'i>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         let value = input.parse_until_before(Delimiter::Bang | Delimiter::Semicolon, |input| {
             TokenList::parse(input, options, 0)
         })?;
@@ -201,20 +201,20 @@ impl<'a> std::hash::Hash for TokenOrValue<'a> {
 }
 
 impl<'i> ParseWithOptions<'i> for TokenList<'i> {
-    fn parse_with_options<'t>(
-        input: &mut Parser<'i, 't>,
+    fn parse_with_options(
+        input: &mut Parser<'i>,
         options: &ParserOptions<'_, 'i>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         TokenList::parse(input, options, 0)
     }
 }
 
 impl<'i> TokenList<'i> {
-    pub(crate) fn parse<'t>(
-        input: &mut Parser<'i, 't>,
+    pub(crate) fn parse(
+        input: &mut Parser<'i>,
         options: &ParserOptions<'_, 'i>,
         depth: usize,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut tokens = Vec::with_capacity(8);
         TokenList::parse_into(input, &mut tokens, options, depth)?;
 
@@ -232,14 +232,16 @@ impl<'i> TokenList<'i> {
         Ok(TokenList(tokens))
     }
 
-    pub(crate) fn parse_raw<'t>(
-        input: &mut Parser<'i, 't>,
+    pub(crate) fn parse_raw(
+        input: &mut Parser<'i>,
         tokens: &mut Vec<TokenOrValue<'i>>,
         options: &ParserOptions<'_, 'i>,
         depth: usize,
-    ) -> Result<(), ParseError<'i, ParserError<'i>>> {
+    ) -> Result<(), ParseError<ParserError<'i>>> {
         if depth > 500 {
-            return Err(input.new_custom_error(ParserError::MaximumNestingDepth));
+            return Err(cssparser::ParseError::custom(
+                ParserError::MaximumNestingDepth,
+            ));
         }
 
         loop {
@@ -269,12 +271,9 @@ impl<'i> TokenList<'i> {
                     tokens.push(Token::CloseParenthesis.into());
                 }
                 Ok(token) if token.is_parse_error() => {
-                    return Err(ParseError {
-                        kind: ParseErrorKind::Basic(BasicParseErrorKind::UnexpectedToken(
-                            token.clone(),
-                        )),
-                        location: state.source_location(),
-                    });
+                    return Err(ParseError::custom(ParserError::UnexpectedToken(
+                        token.into(),
+                    )));
                 }
                 Ok(token) => {
                     let owned = token.clone();
@@ -288,14 +287,16 @@ impl<'i> TokenList<'i> {
         Ok(())
     }
 
-    fn parse_into<'t>(
-        input: &mut Parser<'i, 't>,
+    fn parse_into(
+        input: &mut Parser<'i>,
         tokens: &mut Vec<TokenOrValue<'i>>,
         options: &ParserOptions<'_, 'i>,
         depth: usize,
-    ) -> Result<(), ParseError<'i, ParserError<'i>>> {
+    ) -> Result<(), ParseError<ParserError<'i>>> {
         if depth > 500 {
-            return Err(input.new_custom_error(ParserError::MaximumNestingDepth));
+            return Err(cssparser::ParseError::custom(
+                ParserError::MaximumNestingDepth,
+            ));
         }
 
         loop {
@@ -383,12 +384,9 @@ impl<'i> TokenList<'i> {
                     tokens.push(value);
                 }
                 Ok(token) if token.is_parse_error() => {
-                    return Err(ParseError {
-                        kind: ParseErrorKind::Basic(BasicParseErrorKind::UnexpectedToken(
-                            token.clone(),
-                        )),
-                        location: state.source_location(),
-                    });
+                    return Err(ParseError::custom(ParserError::UnexpectedToken(
+                        token.into(),
+                    )));
                 }
                 Ok(token) => {
                     let owned = token.clone();
@@ -404,10 +402,10 @@ impl<'i> TokenList<'i> {
 }
 
 #[inline]
-fn try_parse_color_token<'i, 't>(
+fn try_parse_color_token<'i>(
     f: &CowArcStr<'i>,
     state: &ParserState,
-    input: &mut Parser<'i, 't>,
+    input: &mut Parser<'i>,
 ) -> Option<CssColor> {
     match_ignore_ascii_case! { &*f,
       "rgb" | "rgba" | "hsl" | "hsla" | "hwb" | "lab" | "lch" | "oklab" | "oklch" | "color" | "color-mix" | "light-dark" => {
@@ -1148,11 +1146,11 @@ pub struct Variable<'i> {
 }
 
 impl<'i> Variable<'i> {
-    fn parse<'t>(
-        input: &mut Parser<'i, 't>,
+    fn parse(
+        input: &mut Parser<'i>,
         options: &ParserOptions<'_, 'i>,
         depth: usize,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         let name = DashedIdentReference::parse_with_options(input, options)?;
 
         let fallback = if input.try_parse(|input| input.expect_comma()).is_ok() {
@@ -1252,7 +1250,7 @@ impl<'i> EnvironmentVariableName<'i> {
 }
 
 impl<'i> Parse<'i> for EnvironmentVariableName<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         if let Ok(ua) = input.try_parse(UAEnvironmentVariable::parse) {
             return Ok(EnvironmentVariableName::UA(ua));
         }
@@ -1282,20 +1280,20 @@ impl<'i> ToCss for EnvironmentVariableName<'i> {
 }
 
 impl<'i> EnvironmentVariable<'i> {
-    pub(crate) fn parse<'t>(
-        input: &mut Parser<'i, 't>,
+    pub(crate) fn parse(
+        input: &mut Parser<'i>,
         options: &ParserOptions<'_, 'i>,
         depth: usize,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         input.expect_function_matching("env")?;
         input.parse_nested_block(|input| Self::parse_nested(input, options, depth))
     }
 
-    pub(crate) fn parse_nested<'t>(
-        input: &mut Parser<'i, 't>,
+    pub(crate) fn parse_nested(
+        input: &mut Parser<'i>,
         options: &ParserOptions<'_, 'i>,
         depth: usize,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         let name = EnvironmentVariableName::parse(input)?;
         let mut indices = Vec::new();
         while let Ok(index) = input.try_parse(CSSInteger::parse) {
@@ -1426,11 +1424,11 @@ impl<'i> LightDarkColor for UnresolvedColor<'i> {
 }
 
 impl<'i> UnresolvedColor<'i> {
-    fn parse<'t>(
+    fn parse(
         f: &CowArcStr<'i>,
-        input: &mut Parser<'i, 't>,
+        input: &mut Parser<'i>,
         options: &ParserOptions<'_, 'i>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut parser = ComponentParser::new(false);
         match_ignore_ascii_case! { &*f,
           "rgb" => {
@@ -1438,7 +1436,7 @@ impl<'i> UnresolvedColor<'i> {
               parser.parse_relative::<RGB, _, _>(input, |input, parser| {
                 let (r, g, b, is_legacy) = parse_rgb_components(input, parser)?;
                 if is_legacy {
-                  return Err(input.new_custom_error(ParserError::InvalidValue))
+                  return Err(cssparser::ParseError::custom(ParserError::InvalidValue))
                 }
                 input.expect_delim('/')?;
                 let alpha = TokenList::parse(input, options, 0)?;
@@ -1451,7 +1449,7 @@ impl<'i> UnresolvedColor<'i> {
               parser.parse_relative::<HSL, _, _>(input, |input, parser| {
                 let (h, s, l, is_legacy) = parse_hsl_hwb_components::<HSL>(input, parser, false)?;
                 if is_legacy {
-                  return Err(input.new_custom_error(ParserError::InvalidValue))
+                  return Err(cssparser::ParseError::custom(ParserError::InvalidValue))
                 }
                 input.expect_delim('/')?;
                 let alpha = TokenList::parse(input, options, 0)?;
@@ -1469,7 +1467,7 @@ impl<'i> UnresolvedColor<'i> {
               Ok(UnresolvedColor::LightDark { light, dark })
             })
           },
-          _ => Err(input.new_custom_error(ParserError::InvalidValue))
+          _ => Err(cssparser::ParseError::custom(ParserError::InvalidValue))
         }
     }
 

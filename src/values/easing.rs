@@ -55,8 +55,7 @@ impl EasingFunction {
 }
 
 impl<'i> Parse<'i> for EasingFunction {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
-        let location = input.current_source_location();
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         if let Ok(ident) = input.try_parse(|i| i.expect_ident_cloned()) {
             let keyword = match_ignore_ascii_case! { &ident,
               "linear" => EasingFunction::Linear,
@@ -66,7 +65,7 @@ impl<'i> Parse<'i> for EasingFunction {
               "ease-in-out" => EasingFunction::EaseInOut,
               "step-start" => EasingFunction::Steps { count: 1, position: StepPosition::Start },
               "step-end" => EasingFunction::Steps { count: 1, position: StepPosition::End },
-              _ => return Err(location.new_unexpected_token_error(Token::Ident(ident.clone())))
+              _ => return Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&Token::Ident(ident.clone())).into())))
             };
             return Ok(keyword);
         }
@@ -92,7 +91,7 @@ impl<'i> Parse<'i> for EasingFunction {
                 }).unwrap_or_default();
                 Ok(EasingFunction::Steps { count, position })
               },
-              _ => return Err(location.new_unexpected_token_error(Token::Ident(function.clone())))
+              _ => return Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&Token::Ident(function.clone())).into())))
             }
         })
     }
@@ -201,8 +200,7 @@ impl Default for StepPosition {
 }
 
 impl<'i> Parse<'i> for StepPosition {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
-        let location = input.current_source_location();
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let ident = input.expect_ident()?;
         let keyword = match_ignore_ascii_case! { &ident,
           "start" => StepPosition::Start,
@@ -211,7 +209,7 @@ impl<'i> Parse<'i> for StepPosition {
           "jump-end" => StepPosition::End,
           "jump-none" => StepPosition::JumpNone,
           "jump-both" => StepPosition::JumpBoth,
-          _ => return Err(location.new_unexpected_token_error(Token::Ident(ident.clone())))
+          _ => return Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&Token::Ident(ident.clone())).into())))
         };
         Ok(keyword)
     }

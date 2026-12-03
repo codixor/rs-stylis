@@ -27,8 +27,7 @@ pub enum Position {
 }
 
 impl<'i> Parse<'i> for Position {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
-        let location = input.current_source_location();
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let ident = input.expect_ident()?;
         match_ignore_ascii_case! { &*ident,
           "static" => Ok(Position::Static),
@@ -37,9 +36,7 @@ impl<'i> Parse<'i> for Position {
           "fixed" => Ok(Position::Fixed),
           "sticky" => Ok(Position::Sticky(VendorPrefix::None)),
           "-webkit-sticky" => Ok(Position::Sticky(VendorPrefix::WebKit)),
-          _ => Err(location.new_unexpected_token_error(
-            cssparser::Token::Ident(ident.clone())
-          ))
+          _ => Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&cssparser::Token::Ident(ident.clone())).into())))
         }
     }
 }

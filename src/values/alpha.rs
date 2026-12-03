@@ -14,7 +14,7 @@ use cssparser::*;
 pub struct AlphaValue(pub f32);
 
 impl<'i> Parse<'i> for AlphaValue {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         match NumberOrPercentage::parse(input)? {
             NumberOrPercentage::Percentage(percent) => Ok(AlphaValue(percent.0)),
             NumberOrPercentage::Number(number) => Ok(AlphaValue(number)),

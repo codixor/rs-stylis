@@ -20,9 +20,8 @@ pub enum Resolution {
 }
 
 impl<'i> Parse<'i> for Resolution {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         // TODO: calc?
-        let location = input.current_source_location();
         match *input.next()? {
             Token::Dimension {
                 value, ref unit, ..
@@ -31,10 +30,12 @@ impl<'i> Parse<'i> for Resolution {
                   "dpi" => Ok(Resolution::Dpi(value)),
                   "dpcm" => Ok(Resolution::Dpcm(value)),
                   "dppx" | "x" => Ok(Resolution::Dppx(value)),
-                  _ => Err(location.new_unexpected_token_error(Token::Ident(unit.clone())))
+                  _ => Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&Token::Ident(unit.clone())).into())))
                 }
             }
-            ref t => Err(location.new_unexpected_token_error(t.clone())),
+            ref t => Err(cssparser::ParseError::custom(ParserError::UnexpectedToken(
+                t.into(),
+            ))),
         }
     }
 }

@@ -172,9 +172,9 @@ impl<'a> fmt::Debug for CowArcStr<'a> {
 pub struct CSSString<'i>(pub CowArcStr<'i>);
 
 impl<'i> Parse<'i> for CSSString<'i> {
-    fn parse<'t>(
-        input: &mut cssparser::Parser<'i, 't>,
-    ) -> Result<Self, cssparser::ParseError<'i, crate::error::ParserError<'i>>> {
+    fn parse(
+        input: &mut cssparser::Parser<'i>,
+    ) -> Result<Self, cssparser::ParseError<crate::error::ParserError<'i>>> {
         let s = input.expect_string()?;
         Ok(CSSString(s.into()))
     }

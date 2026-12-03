@@ -116,14 +116,12 @@ impl<'i, T> StyleRule<'i, T> {
     ///
     /// For performance and memory efficiency in non-error cases, source locations are not stored during parsing.
     /// Instead, they are computed lazily using the original source string that was used to parse the stylesheet/rule.
-    pub fn property_location<'t>(
+    pub fn property_location(
         &self,
         code: &'i str,
         index: usize,
-    ) -> Result<(Range<SourceLocation>, Range<SourceLocation>), ParseError<'i, ParserError<'i>>>
-    {
-        let mut input = ParserInput::new(code);
-        let mut parser = Parser::new(&mut input);
+    ) -> Result<(Range<SourceLocation>, Range<SourceLocation>), ParseError<ParserError<'i>>> {
+        let mut parser = Parser::new(code);
 
         // advance until start location of this rule.
         parse_at(&mut parser, self.loc, |parser| {
@@ -193,13 +191,13 @@ impl<'i, T> StyleRule<'i, T> {
     }
 }
 
-fn parse_at<'i, 't, T, F>(
-    parser: &mut Parser<'i, 't>,
+fn parse_at<'i, T, F>(
+    parser: &mut Parser<'i>,
     dest: Location,
     parse: F,
-) -> Result<T, ParseError<'i, ParserError<'i>>>
+) -> Result<T, ParseError<ParserError<'i>>>
 where
-    F: Copy + for<'tt> FnOnce(&mut Parser<'i, 'tt>) -> Result<T, ParseError<'i, ParserError<'i>>>,
+    F: Copy + for<'tt> FnOnce(&mut Parser<'i>) -> Result<T, ParseError<ParserError<'i>>>,
 {
     loop {
         let loc = parser.current_source_location();

@@ -40,7 +40,7 @@ pub enum Size {
 }
 
 impl<'i> Parse<'i> for Size {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let res = input.try_parse(|input| {
             let ident = input.expect_ident()?;
             Ok(match_ignore_ascii_case! { &*ident,
@@ -58,7 +58,7 @@ impl<'i> Parse<'i> for Size {
               "-webkit-fit-content" => Size::FitContent(VendorPrefix::WebKit),
               "-moz-fit-content" => Size::FitContent(VendorPrefix::Moz),
               "contain" => Size::Contain,
-              _ => return Err(input.new_custom_error(ParserError::InvalidValue))
+              _ => return Err(cssparser::ParseError::custom(ParserError::InvalidValue))
             })
         });
 
@@ -159,7 +159,7 @@ pub enum MaxSize {
 }
 
 impl<'i> Parse<'i> for MaxSize {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let res = input.try_parse(|input| {
             let ident = input.expect_ident()?;
             Ok(match_ignore_ascii_case! { &*ident,
@@ -177,7 +177,7 @@ impl<'i> Parse<'i> for MaxSize {
               "-webkit-fit-content" => MaxSize::FitContent(VendorPrefix::WebKit),
               "-moz-fit-content" => MaxSize::FitContent(VendorPrefix::Moz),
               "contain" => MaxSize::Contain,
-              _ => return Err(input.new_custom_error(ParserError::InvalidValue))
+              _ => return Err(cssparser::ParseError::custom(ParserError::InvalidValue))
             })
         });
 
@@ -254,9 +254,9 @@ impl IsCompatible for MaxSize {
     }
 }
 
-fn parse_fit_content<'i, 't>(
-    input: &mut Parser<'i, 't>,
-) -> Result<LengthPercentage, ParseError<'i, ParserError<'i>>> {
+fn parse_fit_content<'i>(
+    input: &mut Parser<'i>,
+) -> Result<LengthPercentage, ParseError<ParserError<'i>>> {
     input.expect_function_matching("fit-content")?;
     input.parse_nested_block(|input| LengthPercentage::parse(input))
 }
@@ -281,15 +281,14 @@ pub struct AspectRatio {
 }
 
 impl<'i> Parse<'i> for AspectRatio {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
-        let location = input.current_source_location();
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut auto = input.try_parse(|i| i.expect_ident_matching("auto"));
         let ratio = input.try_parse(Ratio::parse);
         if auto.is_err() {
             auto = input.try_parse(|i| i.expect_ident_matching("auto"));
         }
         if auto.is_err() && ratio.is_err() {
-            return Err(location.new_custom_error(ParserError::InvalidValue));
+            return Err(cssparser::ParseError::custom(ParserError::InvalidValue));
         }
 
         Ok(AspectRatio {

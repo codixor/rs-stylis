@@ -47,16 +47,13 @@ macro_rules! enum_property {
     }
 
     impl<'i> Parse<'i> for $name {
-      fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
-        let location = input.current_source_location();
+      fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let ident = input.expect_ident()?;
         cssparser::match_ignore_ascii_case! { &*ident,
           $(
             $str => Ok($name::$id),
           )+
-          _ => Err(location.new_unexpected_token_error(
-            cssparser::Token::Ident(ident.clone())
-          )),
+          _ => Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&cssparser::Token::Ident(ident.clone())).into()))),
         }
       }
     }
@@ -108,7 +105,7 @@ macro_rules! shorthand_property {
     }
 
     impl<'i> Parse<'i> for $name$(<$l>)? {
-      fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+      fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut $first_key = None;
         $(
           let mut $key = None;
@@ -729,7 +726,7 @@ macro_rules! rect_shorthand {
     }
 
     impl<'i> Parse<'i> for $name {
-      fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+      fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let rect = Rect::parse(input)?;
         Ok(Self {
           top: rect.0,
@@ -774,7 +771,7 @@ macro_rules! size_shorthand {
     }
 
     impl<'i> Parse<'i> for $name {
-      fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+      fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let size = Size2D::parse(input)?;
         Ok(Self {
           $a_key: size.0,

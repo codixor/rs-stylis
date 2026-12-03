@@ -356,7 +356,7 @@ impl<
         + std::fmt::Debug,
 > Parse<'i> for Calc<V>
 {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         Self::parse_with(input, |_| None)
     }
 }
@@ -379,11 +379,10 @@ impl<
 > Calc<V>
 {
     pub(crate) fn parse_with<'t, Parse: Copy + Fn(&str) -> Option<Calc<V>>>(
-        input: &mut Parser<'i, 't>,
+        input: &mut Parser<'i>,
         parse_ident: Parse,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         let state = input.state();
-        let location = input.current_source_location();
         let f = input.expect_function()?;
         match_ignore_ascii_case! { &f,
           "calc" => {
@@ -504,7 +503,7 @@ impl<
                 return Ok(Calc::Value(Box::new(v)))
               }
 
-              Err(input.new_custom_error(ParserError::InvalidValue))
+              Err(cssparser::ParseError::custom(ParserError::InvalidValue))
             })
           },
           "pow" => {
@@ -567,14 +566,14 @@ impl<
               Ok(Calc::Function(Box::new(MathFunction::Sign(v))))
             })
           },
-           _ => Err(location.new_unexpected_token_error(Token::Ident(f.clone()))),
+           _ => Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&Token::Ident(f.clone())).into()))),
         }
     }
 
     fn parse_sum<'t, Parse: Copy + Fn(&str) -> Option<Calc<V>>>(
-        input: &mut Parser<'i, 't>,
+        input: &mut Parser<'i>,
         parse_ident: Parse,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut cur: Calc<V> = Calc::parse_product(input, parse_ident)?;
         loop {
             let start = input.state();
@@ -586,20 +585,22 @@ impl<
                     match *input.next()? {
                         Token::Delim('+') => {
                             let next = Calc::parse_product(input, parse_ident)?;
-                            cur = cur
-                                .add(next)
-                                .map_err(|_| input.new_custom_error(ParserError::InvalidValue))?;
+                            cur = cur.add(next).map_err(|_| {
+                                cssparser::ParseError::custom(ParserError::InvalidValue)
+                            })?;
                         }
                         Token::Delim('-') => {
                             let mut rhs = Calc::parse_product(input, parse_ident)?;
                             rhs = rhs * -1.0;
-                            cur = cur
-                                .add(rhs)
-                                .map_err(|_| input.new_custom_error(ParserError::InvalidValue))?;
+                            cur = cur.add(rhs).map_err(|_| {
+                                cssparser::ParseError::custom(ParserError::InvalidValue)
+                            })?;
                         }
                         ref t => {
                             let t = t.clone();
-                            return Err(input.new_unexpected_token_error(t));
+                            return Err(cssparser::ParseError::custom(
+                                ParserError::UnexpectedToken((&t).into()),
+                            ));
                         }
                     }
                 }
@@ -613,9 +614,9 @@ impl<
     }
 
     fn parse_product<'t, Parse: Copy + Fn(&str) -> Option<Calc<V>>>(
-        input: &mut Parser<'i, 't>,
+        input: &mut Parser<'i>,
         parse_ident: Parse,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut node = Calc::parse_value(input, parse_ident)?;
         loop {
             let start = input.state();
@@ -629,7 +630,9 @@ impl<
                         node = rhs;
                         node = node * val;
                     } else {
-                        return Err(input.new_unexpected_token_error(Token::Delim('*')));
+                        return Err(cssparser::ParseError::custom(ParserError::UnexpectedToken(
+                            (&Token::Delim('*')).into(),
+                        )));
                     }
                 }
                 Ok(&Token::Delim('/')) => {
@@ -640,7 +643,7 @@ impl<
                             continue;
                         }
                     }
-                    return Err(input.new_custom_error(ParserError::InvalidValue));
+                    return Err(cssparser::ParseError::custom(ParserError::InvalidValue));
                 }
                 _ => {
                     input.reset(&start);
@@ -652,9 +655,9 @@ impl<
     }
 
     fn parse_value<'t, Parse: Copy + Fn(&str) -> Option<Calc<V>>>(
-        input: &mut Parser<'i, 't>,
+        input: &mut Parser<'i>,
         parse_ident: Parse,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         // Parse nested calc() and other math functions.
         if let Ok(calc) = input.try_parse(Self::parse) {
             match calc {
@@ -683,13 +686,14 @@ impl<
             return Ok(Calc::Number(constant.into()));
         }
 
-        let location = input.current_source_location();
         if let Ok(ident) = input.try_parse(|input| input.expect_ident_cloned()) {
             if let Some(v) = parse_ident(ident.as_ref()) {
                 return Ok(v);
             }
 
-            return Err(location.new_unexpected_token_error(Token::Ident(ident.clone())));
+            return Err(cssparser::ParseError::custom(ParserError::UnexpectedToken(
+                (&Token::Ident(ident.clone())).into(),
+            )));
         }
 
         let value = input.try_parse(V::parse)?;
@@ -757,11 +761,11 @@ impl<
         F: FnOnce(Calc<V>, Calc<V>) -> MathFunction<V>,
         Parse: Copy + Fn(&str) -> Option<Calc<V>>,
     >(
-        input: &mut Parser<'i, 't>,
+        input: &mut Parser<'i>,
         op: O,
         fallback: F,
         parse_ident: Parse,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         let a: Calc<V> = Calc::parse_sum(input, parse_ident)?;
         input.expect_comma()?;
         let b: Calc<V> = Calc::parse_sum(input, parse_ident)?;
@@ -798,11 +802,11 @@ impl<
     }
 
     fn parse_trig<'t, F: FnOnce(f32) -> f32, Parse: Copy + Fn(&str) -> Option<Calc<V>>>(
-        input: &mut Parser<'i, 't>,
+        input: &mut Parser<'i>,
         f: F,
         to_angle: bool,
         parse_ident: Parse,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         input.parse_nested_block(|input| {
             let v: Calc<Angle> = Calc::parse_sum(input, |v| {
                 parse_ident(v).and_then(|v| -> Option<Calc<Angle>> {
@@ -816,14 +820,14 @@ impl<
             let rad = match v {
                 Calc::Value(angle) if !to_angle => f(angle.to_radians()),
                 Calc::Number(v) => f(v),
-                _ => return Err(input.new_custom_error(ParserError::InvalidValue)),
+                _ => return Err(cssparser::ParseError::custom(ParserError::InvalidValue)),
             };
 
             if to_angle && !rad.is_nan() {
                 if let Ok(v) = V::try_from(Angle::Rad(rad)) {
                     return Ok(Calc::Value(Box::new(v)));
                 } else {
-                    return Err(input.new_custom_error(ParserError::InvalidValue));
+                    return Err(cssparser::ParseError::custom(ParserError::InvalidValue));
                 }
             } else {
                 Ok(Calc::Number(rad))
@@ -832,9 +836,9 @@ impl<
     }
 
     fn parse_numeric<'t, Parse: Copy + Fn(&str) -> Option<Calc<V>>>(
-        input: &mut Parser<'i, 't>,
+        input: &mut Parser<'i>,
         parse_ident: Parse,
-    ) -> Result<f32, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<f32, ParseError<ParserError<'i>>> {
         let v: Calc<CSSNumber> = Calc::parse_sum(input, |v| {
             parse_ident(v).and_then(|v| match v {
                 Calc::Number(v) => Some(Calc::Number(v)),
@@ -844,15 +848,15 @@ impl<
         match v {
             Calc::Number(n) => Ok(n),
             Calc::Value(v) => Ok(*v),
-            _ => Err(input.new_custom_error(ParserError::InvalidValue)),
+            _ => Err(cssparser::ParseError::custom(ParserError::InvalidValue)),
         }
     }
 
     fn parse_numeric_fn<'t, F: FnOnce(f32) -> f32, Parse: Copy + Fn(&str) -> Option<Calc<V>>>(
-        input: &mut Parser<'i, 't>,
+        input: &mut Parser<'i>,
         f: F,
         parse_ident: Parse,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         input.parse_nested_block(|input| {
             let v = Self::parse_numeric(input, parse_ident)?;
             Ok(Calc::Number(f(v)))
@@ -860,9 +864,9 @@ impl<
     }
 
     fn parse_atan2<'t, Parse: Copy + Fn(&str) -> Option<Calc<V>>>(
-        input: &mut Parser<'i, 't>,
+        input: &mut Parser<'i>,
         parse_ident: Parse,
-    ) -> Result<Angle, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Angle, ParseError<ParserError<'i>>> {
         // atan2 supports arguments of any <number>, <dimension>, or <percentage>, even ones that wouldn't
         // normally be supported by V. The only requirement is that the arguments be of the same type.
         // Try parsing with each type, and return the first one that parses successfully.
@@ -893,9 +897,9 @@ impl<
     }
 
     fn parse_atan2_args<'t, Parse: Copy + Fn(&str) -> Option<Calc<V>>>(
-        input: &mut Parser<'i, 't>,
+        input: &mut Parser<'i>,
         parse_ident: Parse,
-    ) -> Result<Angle, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Angle, ParseError<ParserError<'i>>> {
         let a = Calc::<V>::parse_sum(input, parse_ident)?;
         input.expect_comma()?;
         let b = Calc::<V>::parse_sum(input, parse_ident)?;
@@ -912,10 +916,10 @@ impl<
 
         // We don't have a way to represent arguments that aren't angles, so just error.
         // This will fall back to an unparsed property, leaving the atan2() function intact.
-        Err(input.new_custom_error(ParserError::InvalidValue))
+        Err(cssparser::ParseError::custom(ParserError::InvalidValue))
     }
 
-    fn parse_hypot<'t>(args: &Vec<Self>) -> Result<Option<Self>, ParseError<'i, ParserError<'i>>> {
+    fn parse_hypot(args: &Vec<Self>) -> Result<Option<Self>, ParseError<ParserError<'i>>> {
         if args.len() == 1 {
             return Ok(Some(args[0].clone()));
         }

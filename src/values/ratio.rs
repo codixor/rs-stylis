@@ -12,7 +12,7 @@ use cssparser::*;
 pub struct Ratio(pub CSSNumber, pub CSSNumber);
 
 impl<'i> Parse<'i> for Ratio {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let first = CSSNumber::parse(input)?;
         let second = if input.try_parse(|input| input.expect_delim('/')).is_ok() {
             CSSNumber::parse(input)?
@@ -26,9 +26,7 @@ impl<'i> Parse<'i> for Ratio {
 
 impl Ratio {
     /// Parses a ratio where both operands are required.
-    pub fn parse_required<'i, 't>(
-        input: &mut Parser<'i, 't>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    pub fn parse_required<'i>(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let first = CSSNumber::parse(input)?;
         input.expect_delim('/')?;
         let second = CSSNumber::parse(input)?;

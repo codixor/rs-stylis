@@ -30,31 +30,30 @@ pub enum Angle {
 }
 
 impl<'i> Parse<'i> for Angle {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         Self::parse_internal(input, false)
     }
 }
 
 impl Angle {
     /// Parses an angle, allowing unitless zero values.
-    pub fn parse_with_unitless_zero<'i, 't>(
-        input: &mut Parser<'i, 't>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    pub fn parse_with_unitless_zero<'i>(
+        input: &mut Parser<'i>,
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         Self::parse_internal(input, true)
     }
 
-    fn parse_internal<'i, 't>(
-        input: &mut Parser<'i, 't>,
+    fn parse_internal<'i>(
+        input: &mut Parser<'i>,
         allow_unitless_zero: bool,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         match input.try_parse(Calc::parse) {
             Ok(Calc::Value(v)) => return Ok(*v),
             // Angles are always compatible, so they will always compute to a value.
-            Ok(_) => return Err(input.new_custom_error(ParserError::InvalidValue)),
+            Ok(_) => return Err(cssparser::ParseError::custom(ParserError::InvalidValue)),
             _ => {}
         }
 
-        let location = input.current_source_location();
         let token = input.next()?;
         match *token {
             Token::Dimension {
@@ -65,11 +64,15 @@ impl Angle {
                   "grad" => Ok(Angle::Grad(value)),
                   "turn" => Ok(Angle::Turn(value)),
                   "rad" => Ok(Angle::Rad(value)),
-                  _ => return Err(location.new_unexpected_token_error(token.clone())),
+                  _ => return Err(cssparser::ParseError::custom(ParserError::UnexpectedToken(token.into()))),
                 }
             }
             Token::Number { value, .. } if value == 0.0 && allow_unitless_zero => Ok(Angle::zero()),
-            ref token => return Err(location.new_unexpected_token_error(token.clone())),
+            ref token => {
+                return Err(cssparser::ParseError::custom(ParserError::UnexpectedToken(
+                    token.into(),
+                )));
+            }
         }
     }
 }

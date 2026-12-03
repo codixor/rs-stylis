@@ -76,7 +76,7 @@ impl<'a, 'o, 'i> crate::parcel_selectors::parser::Parser<'i> for SelectorParser<
         &self,
         loc: SourceLocation,
         name: CowRcStr<'i>,
-    ) -> Result<PseudoClass<'i>, ParseError<'i, Self::Error>> {
+    ) -> Result<PseudoClass<'i>, ParseError<Self::Error>> {
         use PseudoClass::*;
         let pseudo_class = match_ignore_ascii_case! { &name,
           // https://drafts.csswg.org/selectors-4/#useraction-pseudos
@@ -173,12 +173,12 @@ impl<'a, 'o, 'i> crate::parcel_selectors::parser::Parser<'i> for SelectorParser<
           "window-inactive" => WebKitScrollbar(WebKitScrollbarPseudoClass::WindowInactive),
 
           "local" | "global" if self.options.css_modules.is_some() => {
-            return Err(loc.new_custom_error(SelectorParseErrorKind::AmbiguousCssModuleClass(name.clone())))
+            return Err(cssparser::ParseError::custom(SelectorParseErrorKind::AmbiguousCssModuleClass(name.clone())))
           },
 
           _ => {
             if !name.starts_with('-') {
-              self.options.warn(loc.new_custom_error(SelectorParseErrorKind::UnsupportedPseudoClass(name.clone())));
+              self.options.warn(cssparser::ParseError::custom(SelectorParseErrorKind::UnsupportedPseudoClass(name.clone())), loc);
             }
             Custom { name: name.into() }
           }
@@ -187,11 +187,11 @@ impl<'a, 'o, 'i> crate::parcel_selectors::parser::Parser<'i> for SelectorParser<
         Ok(pseudo_class)
     }
 
-    fn parse_non_ts_functional_pseudo_class<'t>(
+    fn parse_non_ts_functional_pseudo_class(
         &self,
         name: CowRcStr<'i>,
-        parser: &mut cssparser::Parser<'i, 't>,
-    ) -> Result<PseudoClass<'i>, ParseError<'i, Self::Error>> {
+        parser: &mut cssparser::Parser<'i>,
+    ) -> Result<PseudoClass<'i>, ParseError<Self::Error>> {
         use PseudoClass::*;
         let pseudo_class = match_ignore_ascii_case! { &name,
           "lang" => {
@@ -216,7 +216,7 @@ impl<'a, 'o, 'i> crate::parcel_selectors::parser::Parser<'i> for SelectorParser<
           "global" if self.options.css_modules.is_some() => Global { selector: Box::new(Selector::parse(self, parser)?) },
           _ => {
             if !name.starts_with('-') {
-              self.options.warn(parser.new_custom_error(SelectorParseErrorKind::UnsupportedPseudoClass(name.clone())));
+              self.options.warn(cssparser::ParseError::custom(SelectorParseErrorKind::UnsupportedPseudoClass(name.clone())), parser.current_source_location());
             }
             let mut args = Vec::new();
             TokenList::parse_raw(parser, &mut args, &self.options, 0)?;
@@ -230,7 +230,7 @@ impl<'a, 'o, 'i> crate::parcel_selectors::parser::Parser<'i> for SelectorParser<
         Ok(pseudo_class)
     }
 
-    fn parse_any_prefix<'t>(&self, name: &str) -> Option<VendorPrefix> {
+    fn parse_any_prefix(&self, name: &str) -> Option<VendorPrefix> {
         match_ignore_ascii_case! { &name,
           "-webkit-any" => Some(VendorPrefix::WebKit),
           "-moz-any" => Some(VendorPrefix::Moz),
@@ -242,7 +242,7 @@ impl<'a, 'o, 'i> crate::parcel_selectors::parser::Parser<'i> for SelectorParser<
         &self,
         loc: SourceLocation,
         name: CowRcStr<'i>,
-    ) -> Result<PseudoElement<'i>, ParseError<'i, Self::Error>> {
+    ) -> Result<PseudoElement<'i>, ParseError<Self::Error>> {
         use PseudoElement::*;
         let pseudo_element = match_ignore_ascii_case! { &name,
           "before" => Before,
@@ -284,7 +284,7 @@ impl<'a, 'o, 'i> crate::parcel_selectors::parser::Parser<'i> for SelectorParser<
 
           _ => {
             if !name.starts_with('-') {
-              self.options.warn(loc.new_custom_error(SelectorParseErrorKind::UnsupportedPseudoElement(name.clone())));
+              self.options.warn(cssparser::ParseError::custom(SelectorParseErrorKind::UnsupportedPseudoElement(name.clone())), loc);
             }
             Custom { name: name.into() }
           }
@@ -293,11 +293,11 @@ impl<'a, 'o, 'i> crate::parcel_selectors::parser::Parser<'i> for SelectorParser<
         Ok(pseudo_element)
     }
 
-    fn parse_functional_pseudo_element<'t>(
+    fn parse_functional_pseudo_element(
         &self,
         name: CowRcStr<'i>,
-        arguments: &mut Parser<'i, 't>,
-    ) -> Result<<Self::Impl as SelectorImpl<'i>>::PseudoElement, ParseError<'i, Self::Error>> {
+        arguments: &mut Parser<'i>,
+    ) -> Result<<Self::Impl as SelectorImpl<'i>>::PseudoElement, ParseError<Self::Error>> {
         use PseudoElement::*;
         let pseudo_element = match_ignore_ascii_case! { &name,
           "cue" => CueFunction { selector: Box::new(Selector::parse(self, arguments)?) },
@@ -309,7 +309,7 @@ impl<'a, 'o, 'i> crate::parcel_selectors::parser::Parser<'i> for SelectorParser<
           "view-transition-new" => ViewTransitionNew { part: ViewTransitionPartSelector::parse(arguments)? },
           _ => {
             if !name.starts_with('-') {
-              self.options.warn(arguments.new_custom_error(SelectorParseErrorKind::UnsupportedPseudoElement(name.clone())));
+              self.options.warn(cssparser::ParseError::custom(SelectorParseErrorKind::UnsupportedPseudoElement(name.clone())), arguments.current_source_location());
             }
             let mut args = Vec::new();
             TokenList::parse_raw(arguments, &mut args, &self.options, 0)?;
@@ -970,7 +970,7 @@ pub enum ViewTransitionPartName<'i> {
 }
 
 impl<'i> Parse<'i> for ViewTransitionPartName<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         if input.try_parse(|input| input.expect_delim('*')).is_ok() {
             return Ok(ViewTransitionPartName::All);
         }
@@ -1001,7 +1001,7 @@ pub struct ViewTransitionPartSelector<'i> {
 }
 
 impl<'i> Parse<'i> for ViewTransitionPartSelector<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         input.skip_whitespace();
         let name = input.try_parse(ViewTransitionPartName::parse).ok();
         let mut classes = Vec::new();
@@ -1010,7 +1010,7 @@ impl<'i> Parse<'i> for ViewTransitionPartSelector<'i> {
                 match input.next_including_whitespace() {
                     Ok(Token::Ident(id)) => classes.push(CustomIdent(id.into())),
                     _ => {
-                        return Err(input.new_custom_error(ParserError::SelectorError(
+                        return Err(cssparser::ParseError::custom(ParserError::SelectorError(
                             SelectorError::InvalidState,
                         )));
                     }
@@ -1021,9 +1021,9 @@ impl<'i> Parse<'i> for ViewTransitionPartSelector<'i> {
         }
 
         if !input.is_exhausted() || (name.is_none() && classes.is_empty()) {
-            return Err(
-                input.new_custom_error(ParserError::SelectorError(SelectorError::InvalidState))
-            );
+            return Err(cssparser::ParseError::custom(ParserError::SelectorError(
+                SelectorError::InvalidState,
+            )));
         }
 
         Ok(ViewTransitionPartSelector { name, classes })
@@ -3096,10 +3096,10 @@ pub(crate) fn is_pure_css_modules_selector(selector: &Selector) -> bool {
 }
 
 impl<'i> ParseWithOptions<'i> for Selector<'i> {
-    fn parse_with_options<'t>(
-        input: &mut Parser<'i, 't>,
+    fn parse_with_options(
+        input: &mut Parser<'i>,
         options: &ParserOptions<'_, 'i>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         Selector::parse(
             &SelectorParser {
                 is_nesting_allowed: true,
@@ -3111,10 +3111,10 @@ impl<'i> ParseWithOptions<'i> for Selector<'i> {
 }
 
 impl<'i> ParseWithOptions<'i> for SelectorList<'i> {
-    fn parse_with_options<'t>(
-        input: &mut Parser<'i, 't>,
+    fn parse_with_options(
+        input: &mut Parser<'i>,
         options: &ParserOptions<'_, 'i>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         SelectorList::parse(
             &SelectorParser {
                 is_nesting_allowed: true,

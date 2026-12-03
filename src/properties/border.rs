@@ -108,7 +108,7 @@ impl<S: Default, const P: u8> Default for GenericBorder<S, P> {
 }
 
 impl<'i, S: Parse<'i> + Default, const P: u8> Parse<'i> for GenericBorder<S, P> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         // Order doesn't matter...
         let mut color = None;
         let mut style = None;
@@ -144,7 +144,9 @@ impl<'i, S: Parse<'i> + Default, const P: u8> Parse<'i> for GenericBorder<S, P> 
                 color: color.unwrap_or_else(|| CssColor::current_color()),
             })
         } else {
-            Err(input.new_custom_error(ParserError::InvalidDeclaration))
+            Err(cssparser::ParseError::custom(
+                ParserError::InvalidDeclaration,
+            ))
         }
     }
 }

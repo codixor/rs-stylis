@@ -45,12 +45,12 @@ where
     }
 
     /// Parses a new `Rect<T>` value with the given parse function.
-    pub fn parse_with<'i, 't, Parse>(
-        input: &mut Parser<'i, 't>,
+    pub fn parse_with<'i, Parse>(
+        input: &mut Parser<'i>,
         parse: Parse,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>>
+    ) -> Result<Self, ParseError<ParserError<'i>>>
     where
-        Parse: Fn(&mut Parser<'i, 't>) -> Result<T, ParseError<'i, ParserError<'i>>>,
+        Parse: Fn(&mut Parser<'i>) -> Result<T, ParseError<ParserError<'i>>>,
     {
         let first = parse(input)?;
         let second = if let Ok(second) = input.try_parse(|i| parse(i)) {
@@ -85,7 +85,7 @@ impl<'i, T> Parse<'i> for Rect<T>
 where
     T: Clone + PartialEq + Parse<'i>,
 {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         Self::parse_with(input, T::parse)
     }
 }

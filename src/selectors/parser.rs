@@ -182,7 +182,7 @@ impl SelectorParsingState {
     }
 }
 
-pub type SelectorParseError<'i> = ParseError<'i, SelectorParseErrorKind<'i>>;
+pub type SelectorParseError<'i> = ParseError<SelectorParseErrorKind<'i>>;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum SelectorParseErrorKind<'i> {
@@ -313,36 +313,42 @@ pub trait Parser<'i> {
     /// pseudo-elements.
     fn parse_non_ts_pseudo_class(
         &self,
-        location: SourceLocation,
+        _location: SourceLocation,
         name: CowRcStr<'i>,
-    ) -> Result<<Self::Impl as SelectorImpl<'i>>::NonTSPseudoClass, ParseError<'i, Self::Error>>
-    {
-        Err(location.new_custom_error(SelectorParseErrorKind::UnsupportedPseudoClass(name)))
+    ) -> Result<<Self::Impl as SelectorImpl<'i>>::NonTSPseudoClass, ParseError<Self::Error>> {
+        Err(cssparser::ParseError::custom(
+            SelectorParseErrorKind::UnsupportedPseudoClass(name),
+        ))
     }
 
-    fn parse_non_ts_functional_pseudo_class<'t>(
+    fn parse_non_ts_functional_pseudo_class(
         &self,
         name: CowRcStr<'i>,
-        arguments: &mut CssParser<'i, 't>,
-    ) -> Result<<Self::Impl as SelectorImpl<'i>>::NonTSPseudoClass, ParseError<'i, Self::Error>>
-    {
-        Err(arguments.new_custom_error(SelectorParseErrorKind::UnsupportedPseudoClass(name)))
+        _arguments: &mut CssParser<'i>,
+    ) -> Result<<Self::Impl as SelectorImpl<'i>>::NonTSPseudoClass, ParseError<Self::Error>> {
+        Err(cssparser::ParseError::custom(
+            SelectorParseErrorKind::UnsupportedPseudoClass(name),
+        ))
     }
 
     fn parse_pseudo_element(
         &self,
-        location: SourceLocation,
+        _location: SourceLocation,
         name: CowRcStr<'i>,
-    ) -> Result<<Self::Impl as SelectorImpl<'i>>::PseudoElement, ParseError<'i, Self::Error>> {
-        Err(location.new_custom_error(SelectorParseErrorKind::UnsupportedPseudoElement(name)))
+    ) -> Result<<Self::Impl as SelectorImpl<'i>>::PseudoElement, ParseError<Self::Error>> {
+        Err(cssparser::ParseError::custom(
+            SelectorParseErrorKind::UnsupportedPseudoElement(name),
+        ))
     }
 
-    fn parse_functional_pseudo_element<'t>(
+    fn parse_functional_pseudo_element(
         &self,
         name: CowRcStr<'i>,
-        arguments: &mut CssParser<'i, 't>,
-    ) -> Result<<Self::Impl as SelectorImpl<'i>>::PseudoElement, ParseError<'i, Self::Error>> {
-        Err(arguments.new_custom_error(SelectorParseErrorKind::UnsupportedPseudoElement(name)))
+        _arguments: &mut CssParser<'i>,
+    ) -> Result<<Self::Impl as SelectorImpl<'i>>::PseudoElement, ParseError<Self::Error>> {
+        Err(cssparser::ParseError::custom(
+            SelectorParseErrorKind::UnsupportedPseudoElement(name),
+        ))
     }
 
     fn default_namespace(&self) -> Option<<Self::Impl as SelectorImpl<'i>>::NamespaceUrl> {
@@ -425,12 +431,12 @@ impl<'i, Impl: SelectorImpl<'i>> SelectorList<'i, Impl> {
     /// <https://drafts.csswg.org/selectors/#grouping>
     ///
     /// Return the Selectors or Err if there is an invalid selector.
-    pub fn parse<'t, P>(
+    pub fn parse<P>(
         parser: &P,
-        input: &mut CssParser<'i, 't>,
+        input: &mut CssParser<'i>,
         error_recovery: ParseErrorRecovery,
         nesting_requirement: NestingRequirement,
-    ) -> Result<Self, ParseError<'i, P::Error>>
+    ) -> Result<Self, ParseError<P::Error>>
     where
         P: Parser<'i, Impl = Impl>,
     {
@@ -444,13 +450,13 @@ impl<'i, Impl: SelectorImpl<'i>> SelectorList<'i, Impl> {
     }
 
     #[inline]
-    fn parse_with_state<'t, P>(
+    fn parse_with_state<P>(
         parser: &P,
-        input: &mut CssParser<'i, 't>,
+        input: &mut CssParser<'i>,
         state: &mut SelectorParsingState,
         recovery: ParseErrorRecovery,
         nesting_requirement: NestingRequirement,
-    ) -> Result<Self, ParseError<'i, P::Error>>
+    ) -> Result<Self, ParseError<P::Error>>
     where
         P: Parser<'i, Impl = Impl>,
     {
@@ -488,12 +494,12 @@ impl<'i, Impl: SelectorImpl<'i>> SelectorList<'i, Impl> {
         }
     }
 
-    pub fn parse_relative<'t, P>(
+    pub fn parse_relative<P>(
         parser: &P,
-        input: &mut CssParser<'i, 't>,
+        input: &mut CssParser<'i>,
         error_recovery: ParseErrorRecovery,
         nesting_requirement: NestingRequirement,
-    ) -> Result<Self, ParseError<'i, P::Error>>
+    ) -> Result<Self, ParseError<P::Error>>
     where
         P: Parser<'i, Impl = Impl>,
     {
@@ -507,13 +513,13 @@ impl<'i, Impl: SelectorImpl<'i>> SelectorList<'i, Impl> {
     }
 
     #[inline]
-    fn parse_relative_with_state<'t, P>(
+    fn parse_relative_with_state<P>(
         parser: &P,
-        input: &mut CssParser<'i, 't>,
+        input: &mut CssParser<'i>,
         state: &mut SelectorParsingState,
         recovery: ParseErrorRecovery,
         nesting_requirement: NestingRequirement,
-    ) -> Result<Self, ParseError<'i, P::Error>>
+    ) -> Result<Self, ParseError<P::Error>>
     where
         P: Parser<'i, Impl = Impl>,
     {
@@ -579,11 +585,11 @@ impl<'i, Impl: SelectorImpl<'i>> From<Component<'i, Impl>> for SelectorList<'i, 
 }
 
 /// Parses one compound selector suitable for nested stuff like :-moz-any, etc.
-fn parse_inner_compound_selector<'i, 't, P, Impl>(
+fn parse_inner_compound_selector<'i, P, Impl>(
     parser: &P,
-    input: &mut CssParser<'i, 't>,
+    input: &mut CssParser<'i>,
     state: &mut SelectorParsingState,
-) -> Result<Selector<'i, Impl>, ParseError<'i, P::Error>>
+) -> Result<Selector<'i, Impl>, ParseError<P::Error>>
 where
     P: Parser<'i, Impl = Impl>,
     Impl: SelectorImpl<'i>,
@@ -2187,12 +2193,12 @@ impl<'i, Impl: SelectorImpl<'i>> ToCss for LocalName<'i, Impl> {
 /// selector : simple_selector_sequence [ combinator simple_selector_sequence ]* ;
 ///
 /// `Err` means invalid selector.
-fn parse_selector<'i, 't, P, Impl>(
+fn parse_selector<'i, P, Impl>(
     parser: &P,
-    input: &mut CssParser<'i, 't>,
+    input: &mut CssParser<'i>,
     state: &mut SelectorParsingState,
     nesting_requirement: NestingRequirement,
-) -> Result<Selector<'i, Impl>, ParseError<'i, P::Error>>
+) -> Result<Selector<'i, Impl>, ParseError<P::Error>>
 where
     P: Parser<'i, Impl = Impl>,
     Impl: SelectorImpl<'i>,
@@ -2200,7 +2206,9 @@ where
     if nesting_requirement == NestingRequirement::Prefixed {
         let state = input.state();
         if !input.expect_delim('&').is_ok() {
-            return Err(input.new_custom_error(SelectorParseErrorKind::MissingNestingPrefix));
+            return Err(cssparser::ParseError::custom(
+                SelectorParseErrorKind::MissingNestingPrefix,
+            ));
         }
         input.reset(&state);
     }
@@ -2211,19 +2219,20 @@ where
         // Parse a sequence of simple selectors.
         let empty = parse_compound_selector(parser, state, input, &mut builder)?;
         if empty {
-            return Err(input.new_custom_error(if builder.has_combinators() {
-                SelectorParseErrorKind::DanglingCombinator
-            } else {
-                SelectorParseErrorKind::EmptySelector
-            }));
+            return Err(cssparser::ParseError::custom(
+                if builder.has_combinators() {
+                    SelectorParseErrorKind::DanglingCombinator
+                } else {
+                    SelectorParseErrorKind::EmptySelector
+                },
+            ));
         }
 
         if state.intersects(SelectorParsingState::AFTER_PSEUDO) {
             // Input should be exhausted here.
-            let source_location = input.current_source_location();
             if let Ok(next) = input.next() {
                 let next = next.clone();
-                return Err(source_location.new_custom_error(
+                return Err(cssparser::ParseError::custom(
                     SelectorParseErrorKind::UnexpectedSelectorAfterPseudoElement(next),
                 ));
             }
@@ -2288,7 +2297,9 @@ where
         }
 
         if !state.allows_combinators() {
-            return Err(input.new_custom_error(SelectorParseErrorKind::InvalidState));
+            return Err(cssparser::ParseError::custom(
+                SelectorParseErrorKind::InvalidState,
+            ));
         }
 
         builder.push_combinator(combinator);
@@ -2300,7 +2311,9 @@ where
                 builder.add_nesting_prefix();
             }
             NestingRequirement::Contained | NestingRequirement::Prefixed => {
-                return Err(input.new_custom_error(SelectorParseErrorKind::MissingNestingSelector));
+                return Err(cssparser::ParseError::custom(
+                    SelectorParseErrorKind::MissingNestingSelector,
+                ));
             }
             _ => {}
         }
@@ -2319,10 +2332,7 @@ where
 impl<'i, Impl: SelectorImpl<'i>> Selector<'i, Impl> {
     /// Parse a selector, without any pseudo-element.
     #[inline]
-    pub fn parse<'t, P>(
-        parser: &P,
-        input: &mut CssParser<'i, 't>,
-    ) -> Result<Self, ParseError<'i, P::Error>>
+    pub fn parse<P>(parser: &P, input: &mut CssParser<'i>) -> Result<Self, ParseError<P::Error>>
     where
         P: Parser<'i, Impl = Impl>,
     {
@@ -2335,12 +2345,12 @@ impl<'i, Impl: SelectorImpl<'i>> Selector<'i, Impl> {
     }
 }
 
-fn parse_relative_selector<'i, 't, P, Impl>(
+fn parse_relative_selector<'i, P, Impl>(
     parser: &P,
-    input: &mut CssParser<'i, 't>,
+    input: &mut CssParser<'i>,
     state: &mut SelectorParsingState,
     mut nesting_requirement: NestingRequirement,
-) -> Result<Selector<'i, Impl>, ParseError<'i, P::Error>>
+) -> Result<Selector<'i, Impl>, ParseError<P::Error>>
 where
     P: Parser<'i, Impl = Impl>,
     Impl: SelectorImpl<'i>,
@@ -2380,12 +2390,12 @@ where
 /// * `Err(())`: Invalid selector, abort
 /// * `Ok(false)`: Not a type selector, could be something else. `input` was not consumed.
 /// * `Ok(true)`: Length 0 (`*|*`), 1 (`*|E` or `ns|*`) or 2 (`|E` or `ns|E`)
-fn parse_type_selector<'i, 't, P, Impl, S>(
+fn parse_type_selector<'i, P, Impl, S>(
     parser: &P,
-    input: &mut CssParser<'i, 't>,
+    input: &mut CssParser<'i>,
     state: SelectorParsingState,
     sink: &mut S,
-) -> Result<bool, ParseError<'i, P::Error>>
+) -> Result<bool, ParseError<P::Error>>
 where
     P: Parser<'i, Impl = Impl>,
     Impl: SelectorImpl<'i>,
@@ -2399,7 +2409,9 @@ where
         | Ok(OptionalQName::None(_)) => Ok(false),
         Ok(OptionalQName::Some(namespace, local_name)) => {
             if state.intersects(SelectorParsingState::AFTER_PSEUDO) {
-                return Err(input.new_custom_error(SelectorParseErrorKind::InvalidState));
+                return Err(cssparser::ParseError::custom(
+                    SelectorParseErrorKind::InvalidState,
+                ));
             }
             match namespace {
                 QNamePrefix::ImplicitAnyNamespace => {}
@@ -2474,11 +2486,11 @@ enum OptionalQName<'i, Impl: SelectorImpl<'i>> {
 /// * `Ok(None(token))`: Not a simple selector, could be something else. `input` was not consumed,
 ///                      but the token is still returned.
 /// * `Ok(Some(namespace, local_name))`: `None` for the local name means a `*` universal selector
-fn parse_qualified_name<'i, 't, P, Impl>(
+fn parse_qualified_name<'i, P, Impl>(
     parser: &P,
-    input: &mut CssParser<'i, 't>,
+    input: &mut CssParser<'i>,
     in_attr_selector: bool,
-) -> Result<OptionalQName<'i, Impl>, ParseError<'i, P::Error>>
+) -> Result<OptionalQName<'i, Impl>, ParseError<P::Error>>
 where
     P: Parser<'i, Impl = Impl>,
     Impl: SelectorImpl<'i>,
@@ -2491,23 +2503,21 @@ where
         Ok(OptionalQName::Some(namespace, local_name))
     };
 
-    let explicit_namespace = |input: &mut CssParser<'i, 't>, namespace| {
-        let location = input.current_source_location();
-        match input.next_including_whitespace() {
+    let explicit_namespace =
+        |input: &mut CssParser<'i>, namespace| match input.next_including_whitespace() {
             Ok(&Token::Delim('*')) if !in_attr_selector => Ok(OptionalQName::Some(namespace, None)),
             Ok(&Token::Ident(ref local_name)) => {
                 Ok(OptionalQName::Some(namespace, Some(local_name.clone())))
             }
             Ok(t) if in_attr_selector => {
                 let e = SelectorParseErrorKind::InvalidQualNameInAttr(t.clone());
-                Err(location.new_custom_error(e))
+                Err(cssparser::ParseError::custom(e))
             }
-            Ok(t) => Err(location.new_custom_error(
+            Ok(t) => Err(cssparser::ParseError::custom(
                 SelectorParseErrorKind::ExplicitNamespaceUnexpectedToken(t.clone()),
             )),
             Err(e) => Err(e.into()),
-        }
-    };
+        };
 
     let start = input.state();
     // FIXME: remove clone() when lifetimes are non-lexical
@@ -2518,11 +2528,9 @@ where
                 Ok(&Token::Delim('|')) => {
                     let prefix = value.clone().into();
                     let result = parser.namespace_for_prefix(&prefix);
-                    let url = result.ok_or(
-                        after_ident
-                            .source_location()
-                            .new_custom_error(SelectorParseErrorKind::ExpectedNamespace(value)),
-                    )?;
+                    let url = result.ok_or(cssparser::ParseError::custom(
+                        SelectorParseErrorKind::ExpectedNamespace(value),
+                    ))?;
                     explicit_namespace(input, QNamePrefix::ExplicitNamespace(prefix, url))
                 }
                 _ => {
@@ -2549,9 +2557,9 @@ where
                     input.reset(&after_star);
                     if in_attr_selector {
                         match result {
-                            Ok(t) => Err(after_star
-                                .source_location()
-                                .new_custom_error(SelectorParseErrorKind::ExpectedBarInAttr(t))),
+                            Ok(t) => Err(cssparser::ParseError::custom(
+                                SelectorParseErrorKind::ExpectedBarInAttr(t),
+                            )),
                             Err(e) => Err(e.into()),
                         }
                     } else {
@@ -2572,10 +2580,10 @@ where
     }
 }
 
-fn parse_attribute_selector<'i, 't, P, Impl>(
+fn parse_attribute_selector<'i, P, Impl>(
     parser: &P,
-    input: &mut CssParser<'i, 't>,
-) -> Result<Component<'i, Impl>, ParseError<'i, P::Error>>
+    input: &mut CssParser<'i>,
+) -> Result<Component<'i, Impl>, ParseError<P::Error>>
 where
     P: Parser<'i, Impl = Impl>,
     Impl: SelectorImpl<'i>,
@@ -2587,7 +2595,7 @@ where
 
     match parse_qualified_name(parser, input, /* in_attr_selector = */ true)? {
         OptionalQName::None(t) => {
-            return Err(input.new_custom_error(
+            return Err(cssparser::ParseError::custom(
                 SelectorParseErrorKind::NoQualifiedNameInAttributeSelector(t),
             ));
         }
@@ -2607,7 +2615,6 @@ where
         }
     }
 
-    let location = input.current_source_location();
     let operator = match input.next() {
         // [foo]
         Err(_) => {
@@ -2644,19 +2651,19 @@ where
         // [foo$=bar]
         Ok(&Token::SuffixMatch) => AttrSelectorOperator::Suffix,
         Ok(t) => {
-            return Err(location.new_custom_error(
+            return Err(cssparser::ParseError::custom(
                 SelectorParseErrorKind::UnexpectedTokenInAttributeSelector(t.clone()),
             ));
         }
     };
 
-    let value = match input.expect_ident_or_string() {
-        Ok(t) => t.clone(),
-        Err(BasicParseError {
-            kind: BasicParseErrorKind::UnexpectedToken(t),
-            location,
-        }) => return Err(location.new_custom_error(SelectorParseErrorKind::BadValueInAttr(t))),
-        Err(e) => return Err(e.into()),
+    let value = match input.next()? {
+        Token::Ident(t) | Token::QuotedString(t) => t.clone(),
+        t => {
+            return Err(cssparser::ParseError::custom(
+                SelectorParseErrorKind::BadValueInAttr(t.clone()),
+            ));
+        }
     };
     let never_matches = match operator {
         AttrSelectorOperator::Equal | AttrSelectorOperator::DashMatch => false,
@@ -2745,10 +2752,7 @@ impl AttributeFlags {
     }
 }
 
-fn parse_attribute_flags<'i, 't>(
-    input: &mut CssParser<'i, 't>,
-) -> Result<AttributeFlags, BasicParseError<'i>> {
-    let location = input.current_source_location();
+fn parse_attribute_flags<'i>(input: &mut CssParser<'i>) -> Result<AttributeFlags, BasicParseError> {
     let token = match input.next() {
         Ok(t) => t,
         Err(..) => {
@@ -2760,24 +2764,24 @@ fn parse_attribute_flags<'i, 't>(
 
     let ident = match *token {
         Token::Ident(ref i) => i,
-        ref other => return Err(location.new_basic_unexpected_token_error(other.clone())),
+        _ => return Err(cssparser::BasicParseError::unexpected_token()),
     };
 
     Ok(match_ignore_ascii_case! {
         ident,
         "i" => AttributeFlags::AsciiCaseInsensitive,
         "s" => AttributeFlags::CaseSensitive,
-        _ => return Err(location.new_basic_unexpected_token_error(token.clone())),
+        _ => return Err(cssparser::BasicParseError::unexpected_token()),
     })
 }
 
 /// Level 3: Parse **one** simple_selector.  (Though we might insert a second
 /// implied "<defaultns>|*" type selector.)
-fn parse_negation<'i, 't, P, Impl>(
+fn parse_negation<'i, P, Impl>(
     parser: &P,
-    input: &mut CssParser<'i, 't>,
+    input: &mut CssParser<'i>,
     state: &mut SelectorParsingState,
-) -> Result<Component<'i, Impl>, ParseError<'i, P::Error>>
+) -> Result<Component<'i, Impl>, ParseError<P::Error>>
 where
     P: Parser<'i, Impl = Impl>,
     Impl: SelectorImpl<'i>,
@@ -2806,12 +2810,12 @@ where
 ///
 /// `Err(())` means invalid selector.
 /// `Ok(true)` is an empty selector
-fn parse_compound_selector<'i, 't, P, Impl>(
+fn parse_compound_selector<'i, P, Impl>(
     parser: &P,
     state: &mut SelectorParsingState,
-    input: &mut CssParser<'i, 't>,
+    input: &mut CssParser<'i>,
     builder: &mut SelectorBuilder<'i, Impl>,
-) -> Result<bool, ParseError<'i, P::Error>>
+) -> Result<bool, ParseError<P::Error>>
 where
     P: Parser<'i, Impl = Impl>,
     Impl: SelectorImpl<'i>,
@@ -2915,12 +2919,12 @@ where
     Ok(empty)
 }
 
-fn parse_is_or_where<'i, 't, P, Impl>(
+fn parse_is_or_where<'i, P, Impl>(
     parser: &P,
-    input: &mut CssParser<'i, 't>,
+    input: &mut CssParser<'i>,
     state: &mut SelectorParsingState,
     component: impl FnOnce(Box<[Selector<'i, Impl>]>) -> Component<'i, Impl>,
-) -> Result<Component<'i, Impl>, ParseError<'i, P::Error>>
+) -> Result<Component<'i, Impl>, ParseError<P::Error>>
 where
     P: Parser<'i, Impl = Impl>,
     Impl: SelectorImpl<'i>,
@@ -2947,11 +2951,11 @@ where
     Ok(component(inner.0.into_vec().into_boxed_slice()))
 }
 
-fn parse_has<'i, 't, P, Impl>(
+fn parse_has<'i, P, Impl>(
     parser: &P,
-    input: &mut CssParser<'i, 't>,
+    input: &mut CssParser<'i>,
     state: &mut SelectorParsingState,
-) -> Result<Component<'i, Impl>, ParseError<'i, P::Error>>
+) -> Result<Component<'i, Impl>, ParseError<P::Error>>
 where
     P: Parser<'i, Impl = Impl>,
     Impl: SelectorImpl<'i>,
@@ -2970,12 +2974,12 @@ where
     Ok(Component::Has(inner.0.into_vec().into_boxed_slice()))
 }
 
-fn parse_functional_pseudo_class<'i, 't, P, Impl>(
+fn parse_functional_pseudo_class<'i, P, Impl>(
     parser: &P,
-    input: &mut CssParser<'i, 't>,
+    input: &mut CssParser<'i>,
     name: CowRcStr<'i>,
     state: &mut SelectorParsingState,
-) -> Result<Component<'i, Impl>, ParseError<'i, P::Error>>
+) -> Result<Component<'i, Impl>, ParseError<P::Error>>
 where
     P: Parser<'i, Impl = Impl>,
     Impl: SelectorImpl<'i>,
@@ -2992,7 +2996,7 @@ where
         "has" => return parse_has(parser, input, state),
         "host" => {
             if !state.allows_tree_structural_pseudo_classes() {
-                return Err(input.new_custom_error(SelectorParseErrorKind::InvalidState));
+                return Err(cssparser::ParseError::custom(SelectorParseErrorKind::InvalidState));
             }
             return Ok(Component::Host(Some(parse_inner_compound_selector(parser, input, state)?)));
         },
@@ -3009,24 +3013,28 @@ where
     }
 
     if !state.allows_custom_functional_pseudo_classes() {
-        return Err(input.new_custom_error(SelectorParseErrorKind::InvalidState));
+        return Err(cssparser::ParseError::custom(
+            SelectorParseErrorKind::InvalidState,
+        ));
     }
 
     P::parse_non_ts_functional_pseudo_class(parser, name, input).map(Component::NonTSPseudoClass)
 }
 
-fn parse_nth_pseudo_class<'i, 't, P, Impl>(
+fn parse_nth_pseudo_class<'i, P, Impl>(
     parser: &P,
-    input: &mut CssParser<'i, 't>,
+    input: &mut CssParser<'i>,
     state: SelectorParsingState,
     ty: NthType,
-) -> Result<Component<'i, Impl>, ParseError<'i, P::Error>>
+) -> Result<Component<'i, Impl>, ParseError<P::Error>>
 where
     P: Parser<'i, Impl = Impl>,
     Impl: SelectorImpl<'i>,
 {
     if !state.allows_tree_structural_pseudo_classes() {
-        return Err(input.new_custom_error(SelectorParseErrorKind::InvalidState));
+        return Err(cssparser::ParseError::custom(
+            SelectorParseErrorKind::InvalidState,
+        ));
     }
     let (a, b) = parse_nth(input)?;
     let nth_data = NthSelectorData {
@@ -3077,17 +3085,16 @@ fn is_css2_pseudo_element(name: &str) -> bool {
 /// * `Err(())`: Invalid selector, abort
 /// * `Ok(None)`: Not a simple selector, could be something else. `input` was not consumed.
 /// * `Ok(Some(_))`: Parsed a simple selector or pseudo-element
-fn parse_one_simple_selector<'i, 't, P, Impl>(
+fn parse_one_simple_selector<'i, P, Impl>(
     parser: &P,
-    input: &mut CssParser<'i, 't>,
+    input: &mut CssParser<'i>,
     state: &mut SelectorParsingState,
-) -> Result<Option<SimpleSelectorParseResult<'i, Impl>>, ParseError<'i, P::Error>>
+) -> Result<Option<SimpleSelectorParseResult<'i, Impl>>, ParseError<P::Error>>
 where
     P: Parser<'i, Impl = Impl>,
     Impl: SelectorImpl<'i>,
 {
     let start = input.state();
-    let token_location = input.current_source_location();
     let token = match input.next_including_whitespace().map(|t| t.clone()) {
         Ok(t) => t,
         Err(..) => {
@@ -3099,7 +3106,7 @@ where
     Ok(Some(match token {
         Token::IDHash(id) => {
             if state.intersects(SelectorParsingState::AFTER_PSEUDO) {
-                return Err(token_location.new_custom_error(
+                return Err(cssparser::ParseError::custom(
                     SelectorParseErrorKind::UnexpectedSelectorAfterPseudoElement(Token::IDHash(id)),
                 ));
             }
@@ -3108,16 +3115,15 @@ where
         }
         Token::Delim('.') => {
             if state.intersects(SelectorParsingState::AFTER_PSEUDO) {
-                return Err(token_location.new_custom_error(
+                return Err(cssparser::ParseError::custom(
                     SelectorParseErrorKind::UnexpectedSelectorAfterPseudoElement(Token::Delim('.')),
                 ));
             }
-            let location = input.current_source_location();
             let class = match *input.next_including_whitespace()? {
                 Token::Ident(ref class) => class.clone(),
                 ref t => {
                     let e = SelectorParseErrorKind::ClassNeedsIdent(t.clone());
-                    return Err(location.new_custom_error(e));
+                    return Err(cssparser::ParseError::custom(e));
                 }
             };
             let class = Component::Class(class.into());
@@ -3125,7 +3131,7 @@ where
         }
         Token::SquareBracketBlock => {
             if state.intersects(SelectorParsingState::AFTER_PSEUDO) {
-                return Err(token_location.new_custom_error(
+                return Err(cssparser::ParseError::custom(
                     SelectorParseErrorKind::UnexpectedSelectorAfterPseudoElement(
                         Token::SquareBracketBlock,
                     ),
@@ -3145,20 +3151,22 @@ where
                 Token::Function(name) => (name, true),
                 t => {
                     let e = SelectorParseErrorKind::PseudoElementExpectedIdent(t);
-                    return Err(input.new_custom_error(e));
+                    return Err(cssparser::ParseError::custom(e));
                 }
             };
             let is_pseudo_element = !is_single_colon || is_css2_pseudo_element(&name);
             if is_pseudo_element {
                 if !state.allows_pseudos() {
-                    return Err(input.new_custom_error(SelectorParseErrorKind::InvalidState));
+                    return Err(cssparser::ParseError::custom(
+                        SelectorParseErrorKind::InvalidState,
+                    ));
                 }
                 let pseudo_element = if is_functional {
                     if P::parse_part(parser) && name.eq_ignore_ascii_case("part") {
                         if !state.allows_part() {
-                            return Err(
-                                input.new_custom_error(SelectorParseErrorKind::InvalidState)
-                            );
+                            return Err(cssparser::ParseError::custom(
+                                SelectorParseErrorKind::InvalidState,
+                            ));
                         }
                         let names = input.parse_nested_block(|input| {
                             let mut result = Vec::with_capacity(1);
@@ -3172,9 +3180,9 @@ where
                     }
                     if P::parse_slotted(parser) && name.eq_ignore_ascii_case("slotted") {
                         if !state.allows_slotted() {
-                            return Err(
-                                input.new_custom_error(SelectorParseErrorKind::InvalidState)
-                            );
+                            return Err(cssparser::ParseError::custom(
+                                SelectorParseErrorKind::InvalidState,
+                            ));
                         }
                         let selector = input.parse_nested_block(|input| {
                             parse_inner_compound_selector(parser, input, state)
@@ -3191,7 +3199,9 @@ where
                 if state.intersects(SelectorParsingState::AFTER_SLOTTED)
                     && !pseudo_element.valid_after_slotted()
                 {
-                    return Err(input.new_custom_error(SelectorParseErrorKind::InvalidState));
+                    return Err(cssparser::ParseError::custom(
+                        SelectorParseErrorKind::InvalidState,
+                    ));
                 }
                 SimpleSelectorParseResult::PseudoElement(pseudo_element)
             } else {
@@ -3221,13 +3231,15 @@ fn parse_simple_pseudo_class<'i, P, Impl>(
     location: SourceLocation,
     name: CowRcStr<'i>,
     state: SelectorParsingState,
-) -> Result<Component<'i, Impl>, ParseError<'i, P::Error>>
+) -> Result<Component<'i, Impl>, ParseError<P::Error>>
 where
     P: Parser<'i, Impl = Impl>,
     Impl: SelectorImpl<'i>,
 {
     if !state.allows_non_functional_pseudo_classes() {
-        return Err(location.new_custom_error(SelectorParseErrorKind::InvalidState));
+        return Err(cssparser::ParseError::custom(
+            SelectorParseErrorKind::InvalidState,
+        ));
     }
 
     if state.allows_tree_structural_pseudo_classes() {
@@ -3258,17 +3270,20 @@ where
     let pseudo_class = P::parse_non_ts_pseudo_class(parser, location, name)?;
     if state.intersects(SelectorParsingState::AFTER_WEBKIT_SCROLLBAR) {
         if !pseudo_class.is_valid_after_webkit_scrollbar() {
-            return Err(location
-                .new_custom_error(SelectorParseErrorKind::InvalidPseudoClassAfterWebKitScrollbar));
+            return Err(cssparser::ParseError::custom(
+                SelectorParseErrorKind::InvalidPseudoClassAfterWebKitScrollbar,
+            ));
         }
     } else if state.intersects(SelectorParsingState::AFTER_PSEUDO_ELEMENT) {
         if !pseudo_class.is_user_action_state() {
-            return Err(location
-                .new_custom_error(SelectorParseErrorKind::InvalidPseudoClassAfterPseudoElement));
+            return Err(cssparser::ParseError::custom(
+                SelectorParseErrorKind::InvalidPseudoClassAfterPseudoElement,
+            ));
         }
     } else if !pseudo_class.is_valid_before_webkit_scrollbar() {
-        return Err(location
-            .new_custom_error(SelectorParseErrorKind::InvalidPseudoClassBeforeWebKitScrollbar));
+        return Err(cssparser::ParseError::custom(
+            SelectorParseErrorKind::InvalidPseudoClassBeforeWebKitScrollbar,
+        ));
     }
     Ok(Component::NonTSPseudoClass(pseudo_class))
 }
@@ -3279,9 +3294,7 @@ pub mod tests {
     use super::*;
     use crate::parcel_selectors::builder::SelectorFlags;
     use crate::parcel_selectors::parser;
-    use cssparser::{
-        Parser as CssParser, ParserInput, ToCss, serialize_identifier, serialize_string,
-    };
+    use cssparser::{Parser as CssParser, ToCss, serialize_identifier, serialize_string};
     use std::collections::HashMap;
     use std::fmt;
 
@@ -3509,7 +3522,7 @@ pub mod tests {
 
         fn parse_non_ts_pseudo_class(
             &self,
-            location: SourceLocation,
+            _location: SourceLocation,
             name: CowRcStr<'i>,
         ) -> Result<PseudoClass, SelectorParseError<'i>> {
             match_ignore_ascii_case! { &name,
@@ -3517,13 +3530,15 @@ pub mod tests {
                 "active" => return Ok(PseudoClass::Active),
                 _ => {}
             }
-            Err(location.new_custom_error(SelectorParseErrorKind::UnsupportedPseudoClass(name)))
+            Err(cssparser::ParseError::custom(
+                SelectorParseErrorKind::UnsupportedPseudoClass(name),
+            ))
         }
 
-        fn parse_non_ts_functional_pseudo_class<'t>(
+        fn parse_non_ts_functional_pseudo_class(
             &self,
             name: CowRcStr<'i>,
-            parser: &mut CssParser<'i, 't>,
+            parser: &mut CssParser<'i>,
         ) -> Result<PseudoClass, SelectorParseError<'i>> {
             match_ignore_ascii_case! { &name,
                 "lang" => {
@@ -3532,12 +3547,14 @@ pub mod tests {
                 },
                 _ => {}
             }
-            Err(parser.new_custom_error(SelectorParseErrorKind::UnsupportedPseudoClass(name)))
+            Err(cssparser::ParseError::custom(
+                SelectorParseErrorKind::UnsupportedPseudoClass(name),
+            ))
         }
 
         fn parse_pseudo_element(
             &self,
-            location: SourceLocation,
+            _location: SourceLocation,
             name: CowRcStr<'i>,
         ) -> Result<PseudoElement, SelectorParseError<'i>> {
             match_ignore_ascii_case! { &name,
@@ -3551,13 +3568,15 @@ pub mod tests {
                 "spelling-error" => return Ok(PseudoElement::SpellingError),
                 _ => {}
             }
-            Err(location.new_custom_error(SelectorParseErrorKind::UnsupportedPseudoElement(name)))
+            Err(cssparser::ParseError::custom(
+                SelectorParseErrorKind::UnsupportedPseudoElement(name),
+            ))
         }
 
-        fn parse_functional_pseudo_element<'t>(
+        fn parse_functional_pseudo_element(
             &self,
             name: CowRcStr<'i>,
-            parser: &mut CssParser<'i, 't>,
+            parser: &mut CssParser<'i>,
         ) -> Result<PseudoElement, SelectorParseError<'i>> {
             match_ignore_ascii_case! { &name,
                 "highlight" => {
@@ -3571,7 +3590,9 @@ pub mod tests {
                 _ => {}
             }
 
-            Err(parser.new_custom_error(SelectorParseErrorKind::UnsupportedPseudoElement(name)))
+            Err(cssparser::ParseError::custom(
+                SelectorParseErrorKind::UnsupportedPseudoElement(name),
+            ))
         }
 
         fn default_namespace(&self) -> Option<DummyAtom> {
@@ -3608,10 +3629,9 @@ pub mod tests {
         parser: &DummyParser,
         expected: Option<&'a str>,
     ) -> Result<SelectorList<'i, DummySelectorImpl>, SelectorParseError<'i>> {
-        let mut parser_input = ParserInput::new(input);
         let result = SelectorList::parse(
             parser,
-            &mut CssParser::new(&mut parser_input),
+            &mut CssParser::new(input),
             ParseErrorRecovery::DiscardList,
             NestingRequirement::None,
         );
@@ -3637,10 +3657,9 @@ pub mod tests {
 
     #[test]
     fn test_empty() {
-        let mut input = ParserInput::new(":empty");
         let list = SelectorList::parse(
             &DummyParser::default(),
-            &mut CssParser::new(&mut input),
+            &mut CssParser::new(":empty"),
             ParseErrorRecovery::DiscardList,
             NestingRequirement::None,
         );

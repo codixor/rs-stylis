@@ -70,10 +70,10 @@ pub struct DeclarationBlock<'i> {
 
 impl<'i> DeclarationBlock<'i> {
     /// Parses a declaration block from CSS syntax.
-    pub fn parse<'a, 'o, 't>(
-        input: &mut Parser<'i, 't>,
+    pub fn parse<'a, 'o>(
+        input: &mut Parser<'i>,
         options: &'a ParserOptions<'o, 'i>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut important_declarations = DeclarationList::new();
         let mut declarations = DeclarationList::new();
         let mut source_order = Vec::new();
@@ -87,12 +87,12 @@ impl<'i> DeclarationBlock<'i> {
         };
         let mut parser = RuleBodyParser::new(input, &mut decl_parser);
         while let Some(res) = parser.next() {
-            if let Err((err, _)) = res {
+            if let Err((err, _, location)) = res {
                 if options.error_recovery {
-                    options.warn(err);
+                    options.warn(err, location);
                     continue;
                 }
-                return Err(err);
+                return Err(ParserError::located(err, location));
             }
         }
 
@@ -109,9 +109,8 @@ impl<'i> DeclarationBlock<'i> {
     pub fn parse_string<'o>(
         input: &'i str,
         options: ParserOptions<'o, 'i>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
-        let mut input = ParserInput::new(input);
-        let mut parser = Parser::new(&mut input);
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
+        let mut parser = Parser::new(input);
         let result = Self::parse(&mut parser, &options)?;
         parser.expect_exhausted()?;
         Ok(result)
@@ -501,12 +500,11 @@ impl<'i> DeclarationBlock<'i> {
         return self.declarations.is_empty() && self.important_declarations.is_empty();
     }
 
-    pub(crate) fn property_location<'t>(
+    pub(crate) fn property_location(
         &self,
-        input: &mut Parser<'i, 't>,
+        input: &mut Parser<'i>,
         index: usize,
-    ) -> Result<(Range<SourceLocation>, Range<SourceLocation>), ParseError<'i, ParserError<'i>>>
-    {
+    ) -> Result<(Range<SourceLocation>, Range<SourceLocation>), ParseError<ParserError<'i>>> {
         // Skip to the requested property index.
         for _ in 0..index {
             input.expect_ident()?;
@@ -577,8 +575,7 @@ impl ReactDeclaration {
         value: &str,
         dest: &Printer<W>,
     ) -> Option<String> {
-        let mut input = ParserInput::new(value);
-        let mut parser = Parser::new(&mut input);
+        let mut parser = Parser::new(value);
         let id = PropertyId::from(CowArcStr::from(name));
         let property = parser
             .parse_entirely(|p| Property::parse(id, p, &ParserOptions::default()))
@@ -1324,12 +1321,12 @@ impl<'a, 'o, 'i> cssparser::DeclarationParser<'i> for PropertyDeclarationParser<
     type Declaration = ();
     type Error = ParserError<'i>;
 
-    fn parse_value<'t>(
+    fn parse_value(
         &mut self,
         name: CowRcStr<'i>,
-        input: &mut cssparser::Parser<'i, 't>,
+        input: &mut cssparser::Parser<'i>,
         _start: &cssparser::ParserState,
-    ) -> Result<Self::Declaration, cssparser::ParseError<'i, Self::Error>> {
+    ) -> Result<Self::Declaration, cssparser::ParseError<Self::Error>> {
         parse_declaration(
             name,
             input,
@@ -1367,15 +1364,15 @@ impl<'a, 'o, 'i> RuleBodyItemParser<'i, (), ParserError<'i>>
     }
 }
 
-pub(crate) fn parse_declaration<'i, 't>(
+pub(crate) fn parse_declaration<'i>(
     name: CowRcStr<'i>,
-    input: &mut cssparser::Parser<'i, 't>,
+    input: &mut cssparser::Parser<'i>,
     declarations: &mut DeclarationList<'i>,
     important_declarations: &mut DeclarationList<'i>,
     source_order: &mut Vec<bool>,
     authored_declarations: &mut Vec<String>,
     options: &ParserOptions<'_, 'i>,
-) -> Result<(), cssparser::ParseError<'i, ParserError<'i>>> {
+) -> Result<(), cssparser::ParseError<ParserError<'i>>> {
     // Stop if we hit a `{` token in a non-custom property to
     // avoid ambiguity between nested rules and declarations.
     // https://github.com/w3c/csswg-drafts/issues/9317

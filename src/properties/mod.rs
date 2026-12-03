@@ -239,7 +239,7 @@ macro_rules! define_properties {
     }
 
     impl<'i> Parse<'i> for PropertyId<'i> {
-      fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+      fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let name = input.expect_ident()?;
         Ok(CowArcStr::from(name).into())
       }
@@ -535,7 +535,7 @@ macro_rules! define_properties {
 
     impl<'i> Property<'i> {
       /// Parses a CSS property by name.
-      pub fn parse<'t>(property_id: PropertyId<'i>, input: &mut Parser<'i, 't>, options: &ParserOptions<'_, 'i>) -> Result<Property<'i>, ParseError<'i, ParserError<'i>>> {
+      pub fn parse(property_id: PropertyId<'i>, input: &mut Parser<'i>, options: &ParserOptions<'_, 'i>) -> Result<Property<'i>, ParseError<ParserError<'i>>> {
         let state = input.state();
 
         match property_id {
@@ -578,9 +578,8 @@ macro_rules! define_properties {
       }
 
       /// Parses a CSS property from a string.
-      pub fn parse_string(property_id: PropertyId<'i>, input: &'i str, options: ParserOptions<'_, 'i>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
-        let mut input = ParserInput::new(input);
-        let mut parser = Parser::new(&mut input);
+      pub fn parse_string(property_id: PropertyId<'i>, input: &'i str, options: ParserOptions<'_, 'i>) -> Result<Self, ParseError<ParserError<'i>>> {
+        let mut parser = Parser::new(input);
         Self::parse(property_id, &mut parser, &options)
       }
 
@@ -1206,7 +1205,7 @@ impl<'i, V: Parse<'i>, const N: usize> Parse<'i> for SmallVec<V, N>
 where
     [V; N]: smallvec::Array<Item = V>,
 {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         // Copied from cssparser `parse_comma_separated` but using SmallVec instead of Vec.
         let mut values = smallvec![];
         loop {
@@ -1244,7 +1243,7 @@ where
 }
 
 impl<'i, T: Parse<'i>> Parse<'i> for Vec<T> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         input.parse_comma_separated(|input| T::parse(input))
     }
 }

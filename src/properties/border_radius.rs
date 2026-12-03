@@ -42,7 +42,7 @@ impl Default for BorderRadius {
 }
 
 impl<'i> Parse<'i> for BorderRadius {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let widths: Rect<LengthPercentage> = Rect::parse(input)?;
         let heights = if input.try_parse(|input| input.expect_delim('/')).is_ok() {
             Rect::parse(input)?

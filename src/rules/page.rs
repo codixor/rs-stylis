@@ -41,7 +41,7 @@ enum_property! {
 }
 
 impl<'i> Parse<'i> for PageSelector<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let name = input
             .try_parse(|input| input.expect_ident().map(|x| x.into()))
             .ok();
@@ -62,7 +62,9 @@ impl<'i> Parse<'i> for PageSelector<'i> {
         }
 
         if name.is_none() && pseudo_classes.is_empty() {
-            return Err(input.new_custom_error(ParserError::InvalidPageSelector));
+            return Err(cssparser::ParseError::custom(
+                ParserError::InvalidPageSelector,
+            ));
         }
 
         Ok(PageSelector {
@@ -150,12 +152,12 @@ pub struct PageRule<'i> {
 }
 
 impl<'i> PageRule<'i> {
-    pub(crate) fn parse<'t, 'o>(
+    pub(crate) fn parse<'o>(
         selectors: Vec<PageSelector<'i>>,
-        input: &mut Parser<'i, 't>,
+        input: &mut Parser<'i>,
         loc: Location,
         options: &ParserOptions<'o, 'i>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut declarations = DeclarationBlock::new();
         let mut rules = Vec::new();
         let mut rule_parser = PageRuleParser {
@@ -166,12 +168,12 @@ impl<'i> PageRule<'i> {
         let mut parser = RuleBodyParser::new(input, &mut rule_parser);
 
         while let Some(decl) = parser.next() {
-            if let Err((err, _)) = decl {
+            if let Err((err, _, location)) = decl {
                 if parser.parser.options.error_recovery {
-                    parser.parser.options.warn(err);
+                    parser.parser.options.warn(err, location);
                     continue;
                 }
-                return Err(err);
+                return Err(ParserError::located(err, location));
             }
         }
 
@@ -283,12 +285,12 @@ impl<'a, 'o, 'i> cssparser::DeclarationParser<'i> for PageRuleParser<'a, 'o, 'i>
     type Declaration = ();
     type Error = ParserError<'i>;
 
-    fn parse_value<'t>(
+    fn parse_value(
         &mut self,
         name: CowRcStr<'i>,
-        input: &mut cssparser::Parser<'i, 't>,
+        input: &mut cssparser::Parser<'i>,
         _start: &cssparser::ParserState,
-    ) -> Result<Self::Declaration, cssparser::ParseError<'i, Self::Error>> {
+    ) -> Result<Self::Declaration, cssparser::ParseError<Self::Error>> {
         parse_declaration(
             name,
             input,
@@ -306,22 +308,22 @@ impl<'a, 'o, 'i> AtRuleParser<'i> for PageRuleParser<'a, 'o, 'i> {
     type AtRule = ();
     type Error = ParserError<'i>;
 
-    fn parse_prelude<'t>(
+    fn parse_prelude(
         &mut self,
         name: CowRcStr<'i>,
-        input: &mut Parser<'i, 't>,
-    ) -> Result<Self::Prelude, ParseError<'i, Self::Error>> {
-        let loc = input.current_source_location();
-        PageMarginBox::parse_string(&name)
-            .map_err(|_| loc.new_custom_error(ParserError::AtRuleInvalid(name.clone().into())))
+        _input: &mut Parser<'i>,
+    ) -> Result<Self::Prelude, ParseError<Self::Error>> {
+        PageMarginBox::parse_string(&name).map_err(|_| {
+            cssparser::ParseError::custom(ParserError::AtRuleInvalid(name.clone().into()))
+        })
     }
 
-    fn parse_block<'t>(
+    fn parse_block(
         &mut self,
         prelude: Self::Prelude,
         start: &ParserState,
-        input: &mut Parser<'i, 't>,
-    ) -> Result<Self::AtRule, ParseError<'i, Self::Error>> {
+        input: &mut Parser<'i>,
+    ) -> Result<Self::AtRule, ParseError<Self::Error>> {
         let loc = start.source_location();
         let declarations = DeclarationBlock::parse(input, self.options)?;
         self.rules.push(PageMarginRule {

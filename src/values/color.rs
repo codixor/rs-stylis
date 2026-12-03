@@ -437,9 +437,8 @@ impl Default for CssColor {
 }
 
 impl<'i> Parse<'i> for CssColor {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let state = input.state();
-        let location = input.current_source_location();
         let token = input.next()?.clone();
         let raw = input.slice_from(state.position()).to_owned();
         match token {
@@ -447,7 +446,9 @@ impl<'i> Parse<'i> for CssColor {
                 .map(|(r, g, b, a)| {
                     CssColor::RGBA(RGBA::new(r, g, b, a).with_authored_source(raw.as_str()))
                 })
-                .map_err(|_| location.new_unexpected_token_error(token.clone())),
+                .map_err(|_| {
+                    cssparser::ParseError::custom(ParserError::UnexpectedToken((&token).into()))
+                }),
             Token::Ident(ref value) => Ok(match_ignore_ascii_case! { value,
               "currentcolor" => CssColor::CurrentColor(
                 if value.as_ref() == "currentcolor" {
@@ -471,16 +472,18 @@ impl<'i> Parse<'i> for CssColor {
                 } else if let Ok(system_color) = SystemColor::parse_string(&value) {
                   CssColor::System(system_color)
                 } else {
-                  return Err(location.new_unexpected_token_error(token.clone()))
+                  return Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&token).into())))
                 }
               }
             }),
             Token::Function(ref name) => {
-                let color = parse_color_function(location, name.clone(), input)?;
+                let color = parse_color_function(name.clone(), input)?;
                 let raw = input.slice_from(state.position());
                 Ok(color.with_authored_source(raw))
             }
-            _ => Err(location.new_unexpected_token_error(token.clone())),
+            _ => Err(cssparser::ParseError::custom(ParserError::UnexpectedToken(
+                (&token).into(),
+            ))),
         }
     }
 }
@@ -709,11 +712,11 @@ impl RelativeComponentParser {
         None
     }
 
-    fn parse_ident<'i, 't>(
+    fn parse_ident<'i>(
         &self,
-        input: &mut Parser<'i, 't>,
+        input: &mut Parser<'i>,
         allowed_types: ChannelType,
-    ) -> Result<(f32, ChannelType), ParseError<'i, ParserError<'i>>> {
+    ) -> Result<(f32, ChannelType), ParseError<ParserError<'i>>> {
         match self.get_ident(input.expect_ident()?.as_ref(), allowed_types) {
             Some(v) => Ok(v),
             None => Err(input.new_error_for_next_token()),
@@ -725,10 +728,10 @@ impl<'i> ColorParser<'i> for RelativeComponentParser {
     type Output = cssparser_color::Color;
     type Error = ParserError<'i>;
 
-    fn parse_angle_or_number<'t>(
+    fn parse_angle_or_number(
         &self,
-        input: &mut Parser<'i, 't>,
-    ) -> Result<AngleOrNumber, ParseError<'i, Self::Error>> {
+        input: &mut Parser<'_>,
+    ) -> Result<AngleOrNumber, ParseError<Self::Error>> {
         if let Ok((value, ty)) = input
             .try_parse(|input| self.parse_ident(input, ChannelType::Angle | ChannelType::Number))
         {
@@ -740,7 +743,7 @@ impl<'i> ColorParser<'i> for RelativeComponentParser {
         }
 
         if let Ok(value) = input.try_parse(
-            |input| -> Result<AngleOrNumber, ParseError<'i, ParserError<'i>>> {
+            |input| -> Result<AngleOrNumber, ParseError<ParserError<'_>>> {
                 match Calc::parse_with(input, |ident| {
                     self.get_ident(ident, ChannelType::Angle | ChannelType::Number)
                         .map(|(value, ty)| match ty {
@@ -753,7 +756,7 @@ impl<'i> ColorParser<'i> for RelativeComponentParser {
                         degrees: v.to_degrees(),
                     }),
                     Ok(Calc::Number(v)) => Ok(AngleOrNumber::Number { value: v }),
-                    _ => Err(input.new_custom_error(ParserError::InvalidValue)),
+                    _ => Err(cssparser::ParseError::custom(ParserError::InvalidValue)),
                 }
             },
         ) {
@@ -763,10 +766,7 @@ impl<'i> ColorParser<'i> for RelativeComponentParser {
         Err(input.new_error_for_next_token())
     }
 
-    fn parse_number<'t>(
-        &self,
-        input: &mut Parser<'i, 't>,
-    ) -> Result<f32, ParseError<'i, Self::Error>> {
+    fn parse_number(&self, input: &mut Parser<'_>) -> Result<f32, ParseError<Self::Error>> {
         if let Ok((value, _)) =
             input.try_parse(|input| self.parse_ident(input, ChannelType::Number))
         {
@@ -783,37 +783,34 @@ impl<'i> ColorParser<'i> for RelativeComponentParser {
         }
     }
 
-    fn parse_percentage<'t>(
-        &self,
-        input: &mut Parser<'i, 't>,
-    ) -> Result<f32, ParseError<'i, Self::Error>> {
+    fn parse_percentage(&self, input: &mut Parser<'_>) -> Result<f32, ParseError<Self::Error>> {
         if let Ok((value, _)) =
             input.try_parse(|input| self.parse_ident(input, ChannelType::Percentage))
         {
             return Ok(value);
         }
 
-        if let Ok(value) = input.try_parse(
-            |input| -> Result<Percentage, ParseError<'i, ParserError<'i>>> {
+        if let Ok(value) =
+            input.try_parse(|input| -> Result<Percentage, ParseError<ParserError<'_>>> {
                 match Calc::parse_with(input, |ident| {
                     self.get_ident(ident, ChannelType::Percentage)
                         .map(|(v, _)| Calc::Value(Box::new(Percentage(v))))
                 }) {
                     Ok(Calc::Value(v)) => Ok(*v),
-                    _ => Err(input.new_custom_error(ParserError::InvalidValue)),
+                    _ => Err(cssparser::ParseError::custom(ParserError::InvalidValue)),
                 }
-            },
-        ) {
+            })
+        {
             return Ok(value.0);
         }
 
         Err(input.new_error_for_next_token())
     }
 
-    fn parse_number_or_percentage<'t>(
+    fn parse_number_or_percentage(
         &self,
-        input: &mut Parser<'i, 't>,
-    ) -> Result<NumberOrPercentage, ParseError<'i, Self::Error>> {
+        input: &mut Parser<'_>,
+    ) -> Result<NumberOrPercentage, ParseError<Self::Error>> {
         if let Ok((value, ty)) = input.try_parse(|input| {
             self.parse_ident(input, ChannelType::Percentage | ChannelType::Number)
         }) {
@@ -825,7 +822,7 @@ impl<'i> ColorParser<'i> for RelativeComponentParser {
         }
 
         if let Ok(value) = input.try_parse(
-            |input| -> Result<NumberOrPercentage, ParseError<'i, ParserError<'i>>> {
+            |input| -> Result<NumberOrPercentage, ParseError<ParserError<'_>>> {
                 match Calc::parse_with(input, |ident| {
                     self.get_ident(ident, ChannelType::Percentage | ChannelType::Number)
                         .map(|(value, ty)| match ty {
@@ -836,7 +833,7 @@ impl<'i> ColorParser<'i> for RelativeComponentParser {
                 }) {
                     Ok(Calc::Value(v)) => Ok(NumberOrPercentage::Percentage { unit_value: v.0 }),
                     Ok(Calc::Number(v)) => Ok(NumberOrPercentage::Number { value: v }),
-                    _ => Err(input.new_custom_error(ParserError::InvalidValue)),
+                    _ => Err(cssparser::ParseError::custom(ParserError::InvalidValue)),
                 }
             },
         ) {
@@ -876,12 +873,12 @@ impl ComponentParser {
         't,
         T: TryFrom<CssColor> + ColorSpace,
         C: LightDarkColor,
-        P: Fn(&mut Parser<'i, 't>, &mut Self) -> Result<C, ParseError<'i, ParserError<'i>>>,
+        P: Fn(&mut Parser<'i>, &mut Self) -> Result<C, ParseError<ParserError<'i>>>,
     >(
         &mut self,
-        input: &mut Parser<'i, 't>,
+        input: &mut Parser<'i>,
         parse: P,
-    ) -> Result<C, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<C, ParseError<ParserError<'i>>> {
         if input
             .try_parse(|input| input.expect_ident_matching("from"))
             .is_ok()
@@ -898,13 +895,13 @@ impl ComponentParser {
         't,
         T: TryFrom<CssColor> + ColorSpace,
         C: LightDarkColor,
-        P: Fn(&mut Parser<'i, 't>, &mut Self) -> Result<C, ParseError<'i, ParserError<'i>>>,
+        P: Fn(&mut Parser<'i>, &mut Self) -> Result<C, ParseError<ParserError<'i>>>,
     >(
         &mut self,
         from: CssColor,
-        input: &mut Parser<'i, 't>,
+        input: &mut Parser<'i>,
         parse: &P,
-    ) -> Result<C, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<C, ParseError<ParserError<'i>>> {
         if let CssColor::LightDark(light, dark) = from {
             let state = input.state();
             let light = self.parse_from::<T, C, P>(*light, input, parse)?;
@@ -914,7 +911,7 @@ impl ComponentParser {
         }
 
         let from = T::try_from(from)
-            .map_err(|_| input.new_custom_error(ParserError::InvalidValue))?
+            .map_err(|_| cssparser::ParseError::custom(ParserError::InvalidValue))?
             .resolve();
         self.from = Some(RelativeComponentParser::new(&from));
 
@@ -926,10 +923,10 @@ impl<'i> ColorParser<'i> for ComponentParser {
     type Output = cssparser_color::Color;
     type Error = ParserError<'i>;
 
-    fn parse_angle_or_number<'t>(
+    fn parse_angle_or_number(
         &self,
-        input: &mut Parser<'i, 't>,
-    ) -> Result<AngleOrNumber, ParseError<'i, Self::Error>> {
+        input: &mut Parser<'_>,
+    ) -> Result<AngleOrNumber, ParseError<Self::Error>> {
         if let Some(from) = &self.from {
             if let Ok(res) = input.try_parse(|input| from.parse_angle_or_number(input)) {
                 return Ok(res);
@@ -946,14 +943,11 @@ impl<'i> ColorParser<'i> for ComponentParser {
             input.expect_ident_matching("none")?;
             Ok(AngleOrNumber::Number { value: f32::NAN })
         } else {
-            Err(input.new_custom_error(ParserError::InvalidValue))
+            Err(cssparser::ParseError::custom(ParserError::InvalidValue))
         }
     }
 
-    fn parse_number<'t>(
-        &self,
-        input: &mut Parser<'i, 't>,
-    ) -> Result<f32, ParseError<'i, Self::Error>> {
+    fn parse_number(&self, input: &mut Parser<'_>) -> Result<f32, ParseError<Self::Error>> {
         if let Some(from) = &self.from {
             if let Ok(res) = input.try_parse(|input| from.parse_number(input)) {
                 return Ok(res);
@@ -966,14 +960,11 @@ impl<'i> ColorParser<'i> for ComponentParser {
             input.expect_ident_matching("none")?;
             Ok(f32::NAN)
         } else {
-            Err(input.new_custom_error(ParserError::InvalidValue))
+            Err(cssparser::ParseError::custom(ParserError::InvalidValue))
         }
     }
 
-    fn parse_percentage<'t>(
-        &self,
-        input: &mut Parser<'i, 't>,
-    ) -> Result<f32, ParseError<'i, Self::Error>> {
+    fn parse_percentage(&self, input: &mut Parser<'_>) -> Result<f32, ParseError<Self::Error>> {
         if let Some(from) = &self.from {
             if let Ok(res) = input.try_parse(|input| from.parse_percentage(input)) {
                 return Ok(res);
@@ -986,14 +977,14 @@ impl<'i> ColorParser<'i> for ComponentParser {
             input.expect_ident_matching("none")?;
             Ok(f32::NAN)
         } else {
-            Err(input.new_custom_error(ParserError::InvalidValue))
+            Err(cssparser::ParseError::custom(ParserError::InvalidValue))
         }
     }
 
-    fn parse_number_or_percentage<'t>(
+    fn parse_number_or_percentage(
         &self,
-        input: &mut Parser<'i, 't>,
-    ) -> Result<NumberOrPercentage, ParseError<'i, Self::Error>> {
+        input: &mut Parser<'_>,
+    ) -> Result<NumberOrPercentage, ParseError<Self::Error>> {
         if let Some(from) = &self.from {
             if let Ok(res) = input.try_parse(|input| from.parse_number_or_percentage(input)) {
                 return Ok(res);
@@ -1010,17 +1001,16 @@ impl<'i> ColorParser<'i> for ComponentParser {
             input.expect_ident_matching("none")?;
             Ok(NumberOrPercentage::Number { value: f32::NAN })
         } else {
-            Err(input.new_custom_error(ParserError::InvalidValue))
+            Err(cssparser::ParseError::custom(ParserError::InvalidValue))
         }
     }
 }
 
 // https://www.w3.org/TR/css-color-4/#lab-colors
-fn parse_color_function<'i, 't>(
-    location: SourceLocation,
+fn parse_color_function<'i>(
     function: CowRcStr<'i>,
-    input: &mut Parser<'i, 't>,
-) -> Result<CssColor, ParseError<'i, ParserError<'i>>> {
+    input: &mut Parser<'i>,
+) -> Result<CssColor, ParseError<ParserError<'i>>> {
     let mut parser = ComponentParser::new(true);
 
     match_ignore_ascii_case! {&*function,
@@ -1088,21 +1078,19 @@ fn parse_color_function<'i, 't>(
           Ok(CssColor::LightDark(light, dark))
         })
       },
-      _ => Err(location.new_unexpected_token_error(
-        cssparser::Token::Ident(function.clone())
-      ))
+      _ => Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&cssparser::Token::Ident(function.clone())).into())))
     }
 }
 
 /// Parses the lab() and oklab() functions.
 #[inline]
 fn parse_lab<'i, 't, T: TryFrom<CssColor> + ColorSpace, F: Fn(f32, f32, f32, f32) -> LABColor>(
-    input: &mut Parser<'i, 't>,
+    input: &mut Parser<'i>,
     parser: &mut ComponentParser,
     l_basis: f32,
     ab_basis: f32,
     f: F,
-) -> Result<CssColor, ParseError<'i, ParserError<'i>>> {
+) -> Result<CssColor, ParseError<ParserError<'i>>> {
     // https://www.w3.org/TR/css-color-4/#funcdef-lab
     input.parse_nested_block(|input| {
         parser.parse_relative::<T, _, _>(input, |input, parser| {
@@ -1121,12 +1109,12 @@ fn parse_lab<'i, 't, T: TryFrom<CssColor> + ColorSpace, F: Fn(f32, f32, f32, f32
 /// Parses the lch() and oklch() functions.
 #[inline]
 fn parse_lch<'i, 't, T: TryFrom<CssColor> + ColorSpace, F: Fn(f32, f32, f32, f32) -> LABColor>(
-    input: &mut Parser<'i, 't>,
+    input: &mut Parser<'i>,
     parser: &mut ComponentParser,
     l_basis: f32,
     c_basis: f32,
     f: F,
-) -> Result<CssColor, ParseError<'i, ParserError<'i>>> {
+) -> Result<CssColor, ParseError<ParserError<'i>>> {
     // https://www.w3.org/TR/css-color-4/#funcdef-lch
     input.parse_nested_block(|input| {
         parser.parse_relative::<T, _, _>(input, |input, parser| {
@@ -1151,10 +1139,10 @@ fn parse_lch<'i, 't, T: TryFrom<CssColor> + ColorSpace, F: Fn(f32, f32, f32, f32
 }
 
 #[inline]
-fn parse_predefined<'i, 't>(
-    input: &mut Parser<'i, 't>,
+fn parse_predefined<'i>(
+    input: &mut Parser<'i>,
     parser: &mut ComponentParser,
-) -> Result<CssColor, ParseError<'i, ParserError<'i>>> {
+) -> Result<CssColor, ParseError<ParserError<'i>>> {
     // https://www.w3.org/TR/css-color-4/#color-function
     let res = input.parse_nested_block(|input| {
         let from = if input
@@ -1183,15 +1171,14 @@ fn parse_predefined<'i, 't>(
 }
 
 #[inline]
-fn parse_predefined_relative<'i, 't>(
-    input: &mut Parser<'i, 't>,
+fn parse_predefined_relative<'i>(
+    input: &mut Parser<'i>,
     parser: &mut ComponentParser,
     colorspace: &CowRcStr<'i>,
     from: Option<&CssColor>,
-) -> Result<CssColor, ParseError<'i, ParserError<'i>>> {
-    let location = input.current_source_location();
+) -> Result<CssColor, ParseError<ParserError<'i>>> {
     if let Some(from) = from {
-        let handle_error = |_| input.new_custom_error(ParserError::InvalidValue);
+        let handle_error = |_| cssparser::ParseError::custom(ParserError::InvalidValue);
         parser.from = Some(match_ignore_ascii_case! { &*&colorspace,
           "srgb" => RelativeComponentParser::new(&SRGB::try_from(from).map_err(handle_error)?.resolve_missing()),
           "srgb-linear" => RelativeComponentParser::new(&SRGBLinear::try_from(from).map_err(handle_error)?.resolve_missing()),
@@ -1201,9 +1188,7 @@ fn parse_predefined_relative<'i, 't>(
           "rec2020" => RelativeComponentParser::new(&Rec2020::try_from(from).map_err(handle_error)?.resolve_missing()),
           "xyz-d50" => RelativeComponentParser::new(&XYZd50::try_from(from).map_err(handle_error)?.resolve_missing()),
           "xyz" | "xyz-d65" => RelativeComponentParser::new(&XYZd65::try_from(from).map_err(handle_error)?.resolve_missing()),
-          _ => return Err(location.new_unexpected_token_error(
-            cssparser::Token::Ident(colorspace.clone())
-          ))
+          _ => return Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&cssparser::Token::Ident(colorspace.clone())).into())))
         });
     }
 
@@ -1223,9 +1208,7 @@ fn parse_predefined_relative<'i, 't>(
       "rec2020" => PredefinedColor::Rec2020(Rec2020 { r: a, g: b, b: c, alpha }),
       "xyz-d50" => PredefinedColor::XYZd50(XYZd50 { x: a, y: b, z: c, alpha}),
       "xyz" | "xyz-d65" => PredefinedColor::XYZd65(XYZd65 { x: a, y: b, z: c, alpha }),
-      _ => return Err(location.new_unexpected_token_error(
-        cssparser::Token::Ident(colorspace.clone())
-      ))
+      _ => return Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&cssparser::Token::Ident(colorspace.clone())).into())))
     };
 
     Ok(CssColor::Predefined(Box::new(res)))
@@ -1240,11 +1223,11 @@ fn parse_hsl_hwb<
     T: TryFrom<CssColor> + ColorSpace,
     F: Fn(f32, f32, f32, f32) -> CssColor,
 >(
-    input: &mut Parser<'i, 't>,
+    input: &mut Parser<'i>,
     parser: &mut ComponentParser,
     allows_legacy: bool,
     f: F,
-) -> Result<CssColor, ParseError<'i, ParserError<'i>>> {
+) -> Result<CssColor, ParseError<ParserError<'i>>> {
     // https://drafts.csswg.org/css-color-4/#the-hsl-notation
     input.parse_nested_block(|input| {
         parser.parse_relative::<T, _, _>(input, |input, parser| {
@@ -1261,11 +1244,11 @@ fn parse_hsl_hwb<
 }
 
 #[inline]
-pub(crate) fn parse_hsl_hwb_components<'i, 't, T: TryFrom<CssColor> + ColorSpace>(
-    input: &mut Parser<'i, 't>,
+pub(crate) fn parse_hsl_hwb_components<'i, T: TryFrom<CssColor> + ColorSpace>(
+    input: &mut Parser<'i>,
     parser: &mut ComponentParser,
     allows_legacy: bool,
-) -> Result<(f32, f32, f32, bool), ParseError<'i, ParserError<'i>>> {
+) -> Result<(f32, f32, f32, bool), ParseError<ParserError<'i>>> {
     let h = parse_angle_or_number(input, parser)?;
     let is_legacy_syntax = allows_legacy
         && parser.from.is_none()
@@ -1277,16 +1260,16 @@ pub(crate) fn parse_hsl_hwb_components<'i, 't, T: TryFrom<CssColor> + ColorSpace
     }
     let b = parse_number_or_percentage(input, parser, 100.0)?.clamp(0.0, 100.0);
     if is_legacy_syntax && (a.is_nan() || b.is_nan()) {
-        return Err(input.new_custom_error(ParserError::InvalidValue));
+        return Err(cssparser::ParseError::custom(ParserError::InvalidValue));
     }
     Ok((h, a, b, is_legacy_syntax))
 }
 
 #[inline]
-fn parse_rgb<'i, 't>(
-    input: &mut Parser<'i, 't>,
+fn parse_rgb<'i>(
+    input: &mut Parser<'i>,
     parser: &mut ComponentParser,
-) -> Result<CssColor, ParseError<'i, ParserError<'i>>> {
+) -> Result<CssColor, ParseError<ParserError<'i>>> {
     // https://drafts.csswg.org/css-color-4/#rgb-functions
     input.parse_nested_block(|input| {
         parser.parse_relative::<RGB, _, _>(input, |input, parser| {
@@ -1321,10 +1304,10 @@ fn parse_rgb<'i, 't>(
 }
 
 #[inline]
-pub(crate) fn parse_rgb_components<'i, 't>(
-    input: &mut Parser<'i, 't>,
+pub(crate) fn parse_rgb_components<'i>(
+    input: &mut Parser<'i>,
     parser: &mut ComponentParser,
-) -> Result<(f32, f32, f32, bool), ParseError<'i, ParserError<'i>>> {
+) -> Result<(f32, f32, f32, bool), ParseError<ParserError<'i>>> {
     let red = parser.parse_number_or_percentage(input)?;
     let is_legacy_syntax = parser.from.is_none()
         && !red.unit_value().is_nan()
@@ -1352,7 +1335,7 @@ pub(crate) fn parse_rgb_components<'i, 't>(
         }
     } else {
         #[inline]
-        fn get_component<'i, 't>(value: NumberOrPercentage) -> f32 {
+        fn get_component<'i>(value: NumberOrPercentage) -> f32 {
             match value {
                 NumberOrPercentage::Number { value } if value.is_nan() => value,
                 NumberOrPercentage::Number { value } => value.round().clamp(0.0, 255.0),
@@ -1369,16 +1352,16 @@ pub(crate) fn parse_rgb_components<'i, 't>(
     };
 
     if is_legacy_syntax && (g.is_nan() || b.is_nan()) {
-        return Err(input.new_custom_error(ParserError::InvalidValue));
+        return Err(cssparser::ParseError::custom(ParserError::InvalidValue));
     }
     Ok((r, g, b, is_legacy_syntax))
 }
 
 #[inline]
-fn parse_angle_or_number<'i, 't>(
-    input: &mut Parser<'i, 't>,
+fn parse_angle_or_number<'i>(
+    input: &mut Parser<'i>,
     parser: &ComponentParser,
-) -> Result<f32, ParseError<'i, ParserError<'i>>> {
+) -> Result<f32, ParseError<ParserError<'i>>> {
     Ok(match parser.parse_angle_or_number(input)? {
         AngleOrNumber::Number { value } => value,
         AngleOrNumber::Angle { degrees } => degrees,
@@ -1386,11 +1369,11 @@ fn parse_angle_or_number<'i, 't>(
 }
 
 #[inline]
-fn parse_number_or_percentage<'i, 't>(
-    input: &mut Parser<'i, 't>,
+fn parse_number_or_percentage<'i>(
+    input: &mut Parser<'i>,
     parser: &ComponentParser,
     percent_basis: f32,
-) -> Result<f32, ParseError<'i, ParserError<'i>>> {
+) -> Result<f32, ParseError<ParserError<'i>>> {
     Ok(match parser.parse_number_or_percentage(input)? {
         NumberOrPercentage::Number { value } => value,
         NumberOrPercentage::Percentage { unit_value } => unit_value * percent_basis,
@@ -1398,10 +1381,10 @@ fn parse_number_or_percentage<'i, 't>(
 }
 
 #[inline]
-fn parse_alpha<'i, 't>(
-    input: &mut Parser<'i, 't>,
+fn parse_alpha<'i>(
+    input: &mut Parser<'i>,
     parser: &ComponentParser,
-) -> Result<f32, ParseError<'i, ParserError<'i>>> {
+) -> Result<f32, ParseError<ParserError<'i>>> {
     let res = if input.try_parse(|input| input.expect_delim('/')).is_ok() {
         parse_number_or_percentage(input, parser, 1.0)?.clamp(0.0, 1.0)
     } else {
@@ -1411,10 +1394,10 @@ fn parse_alpha<'i, 't>(
 }
 
 #[inline]
-fn parse_legacy_alpha<'i, 't>(
-    input: &mut Parser<'i, 't>,
+fn parse_legacy_alpha<'i>(
+    input: &mut Parser<'i>,
     parser: &ComponentParser,
-) -> Result<f32, ParseError<'i, ParserError<'i>>> {
+) -> Result<f32, ParseError<ParserError<'i>>> {
     Ok(if !input.is_exhausted() {
         input.expect_comma()?;
         parse_number_or_percentage(input, parser, 1.0)?.clamp(0.0, 1.0)
@@ -3312,9 +3295,7 @@ where
     current.into()
 }
 
-fn parse_color_mix<'i, 't>(
-    input: &mut Parser<'i, 't>,
-) -> Result<CssColor, ParseError<'i, ParserError<'i>>> {
+fn parse_color_mix<'i>(input: &mut Parser<'i>) -> Result<CssColor, ParseError<ParserError<'i>>> {
     input.expect_ident_matching("in")?;
     let method = ColorSpaceName::parse(input)?;
 
@@ -3357,7 +3338,7 @@ fn parse_color_mix<'i, 't>(
     };
 
     if (p1 + p2) == 0.0 {
-        return Err(input.new_custom_error(ParserError::InvalidValue));
+        return Err(cssparser::ParseError::custom(ParserError::InvalidValue));
     }
 
     match method {
@@ -3382,7 +3363,7 @@ fn parse_color_mix<'i, 't>(
             first_color.interpolate::<XYZd50>(p1, &second_color, p2, hue_method)
         }
     }
-    .map_err(|_| input.new_custom_error(ParserError::InvalidValue))
+    .map_err(|_| cssparser::ParseError::custom(ParserError::InvalidValue))
 }
 
 impl CssColor {

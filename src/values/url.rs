@@ -25,22 +25,22 @@ impl<'i> PartialEq for Url<'i> {
 }
 
 impl<'i> Parse<'i> for Url<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         Self::parse_token(input, false)
     }
 }
 
 impl<'i> Url<'i> {
-    pub(crate) fn parse_url_or_string<'t>(
-        input: &mut Parser<'i, 't>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    pub(crate) fn parse_url_or_string(
+        input: &mut Parser<'i>,
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         Self::parse_token(input, true)
     }
 
-    fn parse_token<'t>(
-        input: &mut Parser<'i, 't>,
+    fn parse_token(
+        input: &mut Parser<'i>,
         allow_string: bool,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         input.skip_whitespace();
         let start = input.state();
         let value = if allow_string {

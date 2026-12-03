@@ -89,8 +89,7 @@ macro_rules! define_length_units {
     }
 
     impl<'i> Parse<'i> for LengthValue {
-      fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
-        let location = input.current_source_location();
+      fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let token = input.next()?;
         match token {
           Token::Dimension { value, unit, .. } => {
@@ -98,14 +97,14 @@ macro_rules! define_length_units {
               $(
                 s if s.eq_ignore_ascii_case(stringify!($name)) => LengthValue::$name(*value),
               )+
-              _ => return Err(location.new_unexpected_token_error(token.clone())),
+              _ => return Err(cssparser::ParseError::custom(ParserError::UnexpectedToken(token.into()))),
             })
           },
           Token::Number { value, .. } => {
             // TODO: quirks mode only?
             Ok(LengthValue::Px(*value))
           }
-          token => return Err(location.new_unexpected_token_error(token.clone())),
+          token => return Err(cssparser::ParseError::custom(ParserError::UnexpectedToken(token.into()))),
         }
       }
     }
@@ -487,7 +486,7 @@ pub enum Length {
 }
 
 impl<'i> Parse<'i> for Length {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         match input.try_parse(Calc::parse) {
             Ok(Calc::Value(v)) => return Ok(*v),
             Ok(calc) => return Ok(Length::Calc(Box::new(calc))),

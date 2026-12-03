@@ -16,7 +16,7 @@ use crate::rules::{CssRule, CssRuleList, MinifyContext};
 use crate::targets::{Targets, TargetsWithSupportsScope, should_compile};
 use crate::traits::{AtRuleParser, ToCss};
 use crate::values::string::CowArcStr;
-use cssparser::{Parser, ParserInput, StyleSheetParser};
+use cssparser::{BasicParseErrorKind, ParseErrorKind, Parser, StyleSheetParser};
 use std::collections::{HashMap, HashSet};
 
 pub use crate::parser::{ParserFlags, ParserOptions};
@@ -156,8 +156,7 @@ where
         mut options: ParserOptions<'o, 'i>,
         at_rule_parser: &mut P,
     ) -> Result<Self, Error<ParserError<'i>>> {
-        let mut input = ParserInput::new(&code);
-        let mut parser = Parser::new(&mut input);
+        let mut parser = Parser::new(code);
         let mut license_comments = Vec::new();
 
         let mut content_hashes = None;
@@ -200,14 +199,22 @@ where
         while let Some(rule) = rule_list_parser.next() {
             match rule {
                 Ok(()) => {}
-                Err((e, _)) => {
+                Err((e, _, location)) => {
+                    // For a missing rule body the iterator reports the rule start,
+                    // but the cursor is at the missing opening brace.
+                    let location = match e.kind {
+                        ParseErrorKind::Basic(BasicParseErrorKind::EndOfInput) => {
+                            rule_list_parser.input.current_source_location()
+                        }
+                        _ => location,
+                    };
                     let options = &mut rule_list_parser.parser.options;
                     if options.error_recovery {
-                        options.warn(e);
+                        options.warn(e, location);
                         continue;
                     }
 
-                    return Err(Error::from(e, options.filename.clone()));
+                    return Err(Error::at(e, options.filename.clone(), location));
                 }
             }
         }
@@ -385,11 +392,15 @@ impl<'i> StyleAttribute<'i> {
         code: &'i str,
         options: ParserOptions<'_, 'i>,
     ) -> Result<StyleAttribute<'i>, Error<ParserError<'i>>> {
-        let mut input = ParserInput::new(&code);
-        let mut parser = Parser::new(&mut input);
+        let mut parser = Parser::new(code);
         Ok(StyleAttribute {
-            declarations: DeclarationBlock::parse(&mut parser, &options)
-                .map_err(|e| Error::from(e, "".into()))?,
+            declarations: DeclarationBlock::parse(&mut parser, &options).map_err(|e| {
+                Error::at(
+                    e,
+                    options.filename.clone(),
+                    parser.current_source_location(),
+                )
+            })?,
             sources: vec![options.filename],
         })
     }

@@ -42,7 +42,7 @@ impl Default for BackgroundSize {
 }
 
 impl<'i> Parse<'i> for BackgroundSize {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         if let Ok(width) = input.try_parse(LengthPercentageOrAuto::parse) {
             let height = input
                 .try_parse(LengthPercentageOrAuto::parse)
@@ -50,14 +50,11 @@ impl<'i> Parse<'i> for BackgroundSize {
             return Ok(BackgroundSize::Explicit { width, height });
         }
 
-        let location = input.current_source_location();
         let ident = input.expect_ident()?;
         Ok(match_ignore_ascii_case! { ident,
           "cover" => BackgroundSize::Cover,
           "contain" => BackgroundSize::Contain,
-          _ => return Err(location.new_unexpected_token_error(
-            cssparser::Token::Ident(ident.clone())
-          ))
+          _ => return Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&cssparser::Token::Ident(ident.clone())).into())))
         })
     }
 }
@@ -132,7 +129,7 @@ impl Default for BackgroundRepeat {
 }
 
 impl<'i> Parse<'i> for BackgroundRepeat {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         use BackgroundRepeatKeyword::*;
         let state = input.state();
         let ident = input.expect_ident()?;
@@ -294,7 +291,7 @@ impl Default for BackgroundPosition {
 }
 
 impl<'i> Parse<'i> for BackgroundPosition {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let pos = Position::parse(input)?;
         Ok(pos.into())
     }
@@ -334,7 +331,7 @@ pub struct Background<'i> {
 }
 
 impl<'i> Parse<'i> for Background<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut color: Option<CssColor> = None;
         let mut position: Option<BackgroundPosition> = None;
         let mut size: Option<BackgroundSize> = None;

@@ -85,7 +85,7 @@ use crate::values::string::CowArcStr;
 use crate::vendor_prefix::VendorPrefix;
 use container::ContainerRule;
 use counter_style::CounterStyleRule;
-use cssparser::{ParseError, Parser, ParserInput, parse_one_rule};
+use cssparser::{ParseError, Parser, parse_one_rule};
 use custom_media::CustomMediaRule;
 use document::MozDocumentRule;
 use font_face::FontFaceRule;
@@ -245,10 +245,10 @@ impl<'i, T: ToCss> CssRule<'i, T> {
 
 impl<'i> CssRule<'i, DefaultAtRule> {
     /// Parse a single rule.
-    pub fn parse<'t>(
-        input: &mut Parser<'i, 't>,
+    pub fn parse(
+        input: &mut Parser<'i>,
         options: &ParserOptions<'_, 'i>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         Self::parse_with(input, options, &mut DefaultAtRuleParser)
     }
 
@@ -256,18 +256,18 @@ impl<'i> CssRule<'i, DefaultAtRule> {
     pub fn parse_string(
         input: &'i str,
         options: ParserOptions<'_, 'i>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         Self::parse_string_with(input, options, &mut DefaultAtRuleParser)
     }
 }
 
 impl<'i, T> CssRule<'i, T> {
     /// Parse a single rule.
-    pub fn parse_with<'t, P: AtRuleParser<'i, AtRule = T>>(
-        input: &mut Parser<'i, 't>,
+    pub fn parse_with<P: AtRuleParser<'i, AtRule = T>>(
+        input: &mut Parser<'i>,
         options: &ParserOptions<'_, 'i>,
         at_rule_parser: &mut P,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut rules = CssRuleList(Vec::new());
         parse_one_rule(
             input,
@@ -281,9 +281,8 @@ impl<'i, T> CssRule<'i, T> {
         input: &'i str,
         options: ParserOptions<'_, 'i>,
         at_rule_parser: &mut P,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
-        let mut input = ParserInput::new(input);
-        let mut parser = Parser::new(&mut input);
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
+        let mut parser = Parser::new(input);
         Self::parse_with(&mut parser, &options, at_rule_parser)
     }
 }
@@ -294,42 +293,42 @@ pub struct CssRuleList<'i, R = DefaultAtRule>(pub Vec<CssRule<'i, R>>);
 
 impl<'i> CssRuleList<'i, DefaultAtRule> {
     /// Parse a rule list.
-    pub fn parse<'t>(
-        input: &mut Parser<'i, 't>,
+    pub fn parse(
+        input: &mut Parser<'i>,
         options: &ParserOptions<'_, 'i>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         Self::parse_with(input, options, &mut DefaultAtRuleParser)
     }
 
     /// Parse a style block, with both declarations and rules.
     /// Resulting declarations are returned in a nested style rule.
-    pub fn parse_style_block<'t>(
-        input: &mut Parser<'i, 't>,
+    pub fn parse_style_block(
+        input: &mut Parser<'i>,
         options: &ParserOptions<'_, 'i>,
         is_nested: bool,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         Self::parse_style_block_with(input, options, &mut DefaultAtRuleParser, is_nested)
     }
 }
 
 impl<'i, T> CssRuleList<'i, T> {
     /// Parse a rule list with a custom at rule parser.
-    pub fn parse_with<'t, P: AtRuleParser<'i, AtRule = T>>(
-        input: &mut Parser<'i, 't>,
+    pub fn parse_with<P: AtRuleParser<'i, AtRule = T>>(
+        input: &mut Parser<'i>,
         options: &ParserOptions<'_, 'i>,
         at_rule_parser: &mut P,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         parse_rule_list(input, options, at_rule_parser)
     }
 
     /// Parse a style block, with both declarations and rules.
     /// Resulting declarations are returned in a nested style rule.
-    pub fn parse_style_block_with<'t, P: AtRuleParser<'i, AtRule = T>>(
-        input: &mut Parser<'i, 't>,
+    pub fn parse_style_block_with<P: AtRuleParser<'i, AtRule = T>>(
+        input: &mut Parser<'i>,
         options: &ParserOptions<'_, 'i>,
         at_rule_parser: &mut P,
         is_nested: bool,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         parse_style_block(input, options, at_rule_parser, is_nested)
     }
 }

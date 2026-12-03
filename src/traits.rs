@@ -13,14 +13,13 @@ use cssparser::*;
 /// Trait for things that can be parsed from CSS syntax.
 pub trait Parse<'i>: Sized {
     /// Parse a value of this type using an existing parser.
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>>;
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>>;
 
     /// Parse a value from a string.
     ///
     /// (This is a convenience wrapper for `parse` and probably should not be overridden.)
-    fn parse_string(input: &'i str) -> Result<Self, ParseError<'i, ParserError<'i>>> {
-        let mut input = ParserInput::new(input);
-        let mut parser = Parser::new(&mut input);
+    fn parse_string(input: &'i str) -> Result<Self, ParseError<ParserError<'i>>> {
+        let mut parser = Parser::new(input);
         let result = Self::parse(&mut parser)?;
         parser.expect_exhausted()?;
         Ok(result)
@@ -30,13 +29,13 @@ pub trait Parse<'i>: Sized {
 pub(crate) use stylis_derive::Parse;
 
 impl<'i, T: Parse<'i>> Parse<'i> for Option<T> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         Ok(input.try_parse(T::parse).ok())
     }
 }
 
 impl<'i, T: Parse<'i>> Parse<'i> for Box<T> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         Ok(Box::new(T::parse(input)?))
     }
 }
@@ -44,18 +43,17 @@ impl<'i, T: Parse<'i>> Parse<'i> for Box<T> {
 /// Trait for things that can be parsed from CSS syntax and require ParserOptions.
 pub trait ParseWithOptions<'i>: Sized {
     /// Parse a value of this type with the given options.
-    fn parse_with_options<'t>(
-        input: &mut Parser<'i, 't>,
+    fn parse_with_options(
+        input: &mut Parser<'i>,
         options: &ParserOptions<'_, 'i>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>>;
+    ) -> Result<Self, ParseError<ParserError<'i>>>;
 
     /// Parse a value from a string with the given options.
     fn parse_string_with_options(
         input: &'i str,
         options: ParserOptions<'_, 'i>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
-        let mut input = ParserInput::new(input);
-        let mut parser = Parser::new(&mut input);
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
+        let mut parser = Parser::new(input);
         let result = Self::parse_with_options(&mut parser, &options)?;
         parser.expect_exhausted()?;
         Ok(result)
@@ -64,10 +62,10 @@ pub trait ParseWithOptions<'i>: Sized {
 
 impl<'i, T: Parse<'i>> ParseWithOptions<'i> for T {
     #[inline]
-    fn parse_with_options<'t>(
-        input: &mut Parser<'i, 't>,
+    fn parse_with_options(
+        input: &mut Parser<'i>,
         _options: &ParserOptions,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         T::parse(input)
     }
 }
@@ -336,16 +334,18 @@ pub trait AtRuleParser<'i>: Sized {
     /// The given `input` is a "delimited" parser
     /// that ends wherever the prelude should end.
     /// (Before the next semicolon, the next `{`, or the end of the current block.)
-    fn parse_prelude<'t>(
+    fn parse_prelude(
         &mut self,
         name: CowRcStr<'i>,
-        input: &mut Parser<'i, 't>,
+        input: &mut Parser<'i>,
         options: &ParserOptions<'_, 'i>,
-    ) -> Result<Self::Prelude, ParseError<'i, Self::Error>> {
+    ) -> Result<Self::Prelude, ParseError<Self::Error>> {
         let _ = name;
         let _ = input;
         let _ = options;
-        Err(input.new_error(BasicParseErrorKind::AtRuleInvalid(name)))
+        Err(cssparser::ParseError::from_basic_kind(
+            BasicParseErrorKind::AtRuleInvalid,
+        ))
     }
 
     /// End an at-rule which doesn't have block. Return the finished
@@ -380,19 +380,21 @@ pub trait AtRuleParser<'i>: Sized {
     /// or `Err(())` to ignore the entire at-rule as invalid.
     ///
     /// This is only called when a block was found following the prelude.
-    fn parse_block<'t>(
+    fn parse_block(
         &mut self,
         prelude: Self::Prelude,
         start: &ParserState,
-        input: &mut Parser<'i, 't>,
+        input: &mut Parser<'i>,
         options: &ParserOptions<'_, 'i>,
         is_nested: bool,
-    ) -> Result<Self::AtRule, ParseError<'i, Self::Error>> {
+    ) -> Result<Self::AtRule, ParseError<Self::Error>> {
         let _ = prelude;
         let _ = start;
         let _ = input;
         let _ = options;
         let _ = is_nested;
-        Err(input.new_error(BasicParseErrorKind::AtRuleBodyInvalid))
+        Err(cssparser::ParseError::from_basic_kind(
+            BasicParseErrorKind::AtRuleBodyInvalid,
+        ))
     }
 }

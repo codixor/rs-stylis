@@ -1,4 +1,4 @@
-use cssparser::{Parser, ParserInput};
+use cssparser::Parser;
 use pretty_assertions::assert_eq;
 use rs_stylis::media_query::MediaList;
 use rs_stylis::printer::{Printer, PrinterOptions};
@@ -8,8 +8,7 @@ use rs_stylis::traits::ToCss;
 #[test]
 fn parses_and_prints_media_queries() {
     let input = "screen and (min-width: 600px), print";
-    let mut parser_input = ParserInput::new(input);
-    let mut parser = Parser::new(&mut parser_input);
+    let mut parser = Parser::new(input);
     let media = MediaList::parse(&mut parser, &ParserOptions::default()).unwrap();
 
     assert_eq!(media.media_queries.len(), 2);

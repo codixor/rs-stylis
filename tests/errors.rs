@@ -21,6 +21,13 @@ fn invalid_css_error_matches_golden_snapshot() {
 }
 
 #[test]
+fn missing_rule_body_reports_the_end_of_the_last_line() {
+    let error = StyleSheet::parse(".valid {}\n.missing", ParserOptions::default()).unwrap_err();
+    let loc = error.loc.unwrap();
+    assert_eq!((loc.line, loc.column), (1, 9));
+}
+
+#[test]
 fn deprecated_css_modules_value_rule_matches_golden_snapshot() {
     let error = StyleSheet::parse(
         "@value primary: red;",

@@ -49,7 +49,7 @@ impl Default for Position {
 }
 
 impl<'i> Parse<'i> for Position {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         match input.try_parse(HorizontalPosition::parse) {
             Ok(HorizontalPosition::Center) => {
                 // Try parsing a vertical position next.
@@ -363,7 +363,7 @@ impl<S> PositionComponent<S> {
 }
 
 impl<'i, S: Parse<'i>> Parse<'i> for PositionComponent<S> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         if input
             .try_parse(|i| i.expect_ident_matching("center"))
             .is_ok()

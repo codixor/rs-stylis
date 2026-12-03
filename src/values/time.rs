@@ -46,15 +46,14 @@ impl Zero for Time {
 }
 
 impl<'i> Parse<'i> for Time {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         match input.try_parse(Calc::parse) {
             Ok(Calc::Value(v)) => return Ok(*v),
             // Time is always compatible, so they will always compute to a value.
-            Ok(_) => return Err(input.new_custom_error(ParserError::InvalidValue)),
+            Ok(_) => return Err(cssparser::ParseError::custom(ParserError::InvalidValue)),
             _ => {}
         }
 
-        let location = input.current_source_location();
         match *input.next()? {
             Token::Dimension {
                 value, ref unit, ..
@@ -62,10 +61,12 @@ impl<'i> Parse<'i> for Time {
                 match_ignore_ascii_case! { unit,
                   "s" => Ok(Time::Seconds(value)),
                   "ms" => Ok(Time::Milliseconds(value)),
-                  _ => Err(location.new_unexpected_token_error(Token::Ident(unit.clone())))
+                  _ => Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&Token::Ident(unit.clone())).into())))
                 }
             }
-            ref t => Err(location.new_unexpected_token_error(t.clone())),
+            ref t => Err(cssparser::ParseError::custom(ParserError::UnexpectedToken(
+                t.into(),
+            ))),
         }
     }
 }

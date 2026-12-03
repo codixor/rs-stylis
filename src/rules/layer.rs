@@ -18,18 +18,17 @@ pub struct LayerName<'i>(pub SmallVec<CowArcStr<'i>, 1>);
 
 macro_rules! expect_non_whitespace {
   ($parser: ident, $($branches: tt)+) => {{
-    let start_location = $parser.current_source_location();
     match *$parser.next_including_whitespace()? {
       $($branches)+
-      ref token => {
-        return Err(start_location.new_basic_unexpected_token_error(token.clone()))
+      _ => {
+        return Err(cssparser::BasicParseError::unexpected_token())
       }
     }
   }}
 }
 
 impl<'i> Parse<'i> for LayerName<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut parts = SmallVec::new();
         let ident = input.expect_ident()?;
         parts.push(ident.into());

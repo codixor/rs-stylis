@@ -93,6 +93,13 @@ pub enum ParserError<'i> {
     UnexpectedNamespaceRule,
     /// An unexpected token was encountered.
     UnexpectedToken(Token<'i>),
+    /// The tokenizer did not retain the offending token.
+    UnspecifiedToken,
+    /// The tokenizer did not retain the invalid at-rule name.
+    UnspecifiedAtRule,
+    // Keep the innermost rule or declaration position across cssparser callbacks.
+    #[doc(hidden)]
+    Located(Box<ParserError<'i>>, cssparser::SourceLocation),
     /// Maximum nesting depth was reached.
     MaximumNestingDepth,
 }
@@ -124,31 +131,74 @@ impl<'i> fmt::Display for ParserError<'i> {
                 "@namespaces rules must precede all rules aside from @charset, @import, and @layer statements"
             ),
             UnexpectedToken(token) => write!(f, "Unexpected token {token:?}"),
+            UnspecifiedToken => write!(f, "Unexpected token"),
+            UnspecifiedAtRule => write!(f, "Invalid at rule"),
+            Located(kind, _) => kind.fmt(f),
             MaximumNestingDepth => write!(f, "Overflowed the maximum nesting depth"),
         }
     }
 }
 
-impl<'i> Error<ParserError<'i>> {
-    /// Creates an error from a cssparser error.
-    pub fn from(err: ParseError<'i, ParserError<'i>>, filename: String) -> Error<ParserError<'i>> {
-        let kind = match err.kind {
+impl<'i> ParserError<'i> {
+    fn from_parse_error(err: ParseError<Self>) -> Self {
+        match err.kind {
             ParseErrorKind::Basic(b) => match &b {
-                BasicParseErrorKind::UnexpectedToken(t) => ParserError::UnexpectedToken(t.into()),
+                BasicParseErrorKind::UnexpectedToken => ParserError::UnspecifiedToken,
+                BasicParseErrorKind::TooManyNestedBlocks => ParserError::MaximumNestingDepth,
                 BasicParseErrorKind::EndOfInput => ParserError::EndOfInput,
-                BasicParseErrorKind::AtRuleInvalid(a) => ParserError::AtRuleInvalid(a.into()),
+                BasicParseErrorKind::AtRuleInvalid => ParserError::UnspecifiedAtRule,
                 BasicParseErrorKind::AtRuleBodyInvalid => ParserError::AtRuleBodyInvalid,
                 BasicParseErrorKind::QualifiedRuleInvalid => ParserError::QualifiedRuleInvalid,
             },
             ParseErrorKind::Custom(c) => c,
-        };
+        }
+    }
 
-        Error {
+    // cssparser 0.38 only supplies locations at iterator boundaries. Preserve the
+    // innermost position when a nested error crosses another parser callback.
+    pub(crate) fn located(
+        err: ParseError<Self>,
+        location: cssparser::SourceLocation,
+    ) -> ParseError<Self> {
+        let kind = Self::from_parse_error(err);
+        ParseError::custom(match kind {
+            Self::Located(..) => kind,
+            _ => Self::Located(Box::new(kind), location),
+        })
+    }
+}
+
+impl<'i> Error<ParserError<'i>> {
+    /// Converts a cssparser error. Bare errors have no position in cssparser 0.38.
+    /// Use [Self::at] with the location supplied by a rule or declaration iterator.
+    pub fn from(err: ParseError<ParserError<'i>>, filename: String) -> Self {
+        Self::with_location(err, filename, None)
+    }
+
+    /// Converts an error using the innermost known rule or declaration position.
+    pub fn at(
+        err: ParseError<ParserError<'i>>,
+        filename: String,
+        location: cssparser::SourceLocation,
+    ) -> Self {
+        Self::with_location(err, filename, Some(location))
+    }
+
+    fn with_location(
+        err: ParseError<ParserError<'i>>,
+        filename: String,
+        fallback: Option<cssparser::SourceLocation>,
+    ) -> Self {
+        let (kind, location) = match ParserError::from_parse_error(err) {
+            ParserError::Located(kind, location) => (*kind, Some(location)),
+            kind => (kind, fallback),
+        };
+        Self {
             kind,
-            loc: Some(ErrorLocation {
+            loc: location.map(|pos| ErrorLocation {
                 filename,
-                line: err.location.line,
-                column: err.location.column,
+                line: pos.line,
+                column: pos.column,
             }),
         }
     }

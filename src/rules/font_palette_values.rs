@@ -68,19 +68,19 @@ impl<'i> cssparser::DeclarationParser<'i> for FontPaletteValuesDeclarationParser
     type Declaration = FontPaletteValuesProperty<'i>;
     type Error = ParserError<'i>;
 
-    fn parse_value<'t>(
+    fn parse_value(
         &mut self,
         name: CowRcStr<'i>,
-        input: &mut cssparser::Parser<'i, 't>,
+        input: &mut cssparser::Parser<'i>,
         _start: &cssparser::ParserState,
-    ) -> Result<Self::Declaration, cssparser::ParseError<'i, Self::Error>> {
+    ) -> Result<Self::Declaration, cssparser::ParseError<Self::Error>> {
         let state = input.state();
         match_ignore_ascii_case! { &name,
           "font-family" => {
             // https://drafts.csswg.org/css-fonts-4/#font-family-2-desc
             if let Ok(font_family) = FontFamily::parse(input) {
               return match font_family {
-                FontFamily::Generic(_) => Err(input.new_custom_error(ParserError::InvalidDeclaration)),
+                FontFamily::Generic(_) => Err(cssparser::ParseError::custom(ParserError::InvalidDeclaration)),
                 _ => Ok(FontPaletteValuesProperty::FontFamily(font_family))
               }
             }
@@ -97,7 +97,7 @@ impl<'i> cssparser::DeclarationParser<'i> for FontPaletteValuesDeclarationParser
               return Ok(FontPaletteValuesProperty::OverrideColors(override_colors))
             }
           },
-          _ => return Err(input.new_custom_error(ParserError::InvalidDeclaration))
+          _ => return Err(cssparser::ParseError::custom(ParserError::InvalidDeclaration))
         }
 
         input.reset(&state);
@@ -135,11 +135,11 @@ impl<'i> RuleBodyItemParser<'i, FontPaletteValuesProperty<'i>, ParserError<'i>>
 }
 
 impl<'i> FontPaletteValuesRule<'i> {
-    pub(crate) fn parse<'t>(
+    pub(crate) fn parse(
         name: DashedIdent<'i>,
-        input: &mut Parser<'i, 't>,
+        input: &mut Parser<'i>,
         loc: Location,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut decl_parser = FontPaletteValuesDeclarationParser;
         let mut parser = RuleBodyParser::new(input, &mut decl_parser);
         let mut properties = vec![];
@@ -158,20 +158,19 @@ impl<'i> FontPaletteValuesRule<'i> {
 }
 
 impl<'i> Parse<'i> for BasePalette {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         if let Ok(i) = input.try_parse(CSSInteger::parse) {
             if i.is_negative() {
-                return Err(input.new_custom_error(ParserError::InvalidValue));
+                return Err(cssparser::ParseError::custom(ParserError::InvalidValue));
             }
             return Ok(BasePalette::Integer(i as u16));
         }
 
-        let location = input.current_source_location();
         let ident = input.expect_ident()?;
         match_ignore_ascii_case! { &*ident,
           "light" => Ok(BasePalette::Light),
           "dark" => Ok(BasePalette::Dark),
-          _ => Err(location.new_unexpected_token_error(Token::Ident(ident.clone())))
+          _ => Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&Token::Ident(ident.clone())).into())))
         }
     }
 }
@@ -190,15 +189,15 @@ impl ToCss for BasePalette {
 }
 
 impl<'i> Parse<'i> for OverrideColors {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let index = CSSInteger::parse(input)?;
         if index.is_negative() {
-            return Err(input.new_custom_error(ParserError::InvalidValue));
+            return Err(cssparser::ParseError::custom(ParserError::InvalidValue));
         }
 
         let color = CssColor::parse(input)?;
         if matches!(color, CssColor::CurrentColor(..)) {
-            return Err(input.new_custom_error(ParserError::InvalidValue));
+            return Err(cssparser::ParseError::custom(ParserError::InvalidValue));
         }
 
         Ok(OverrideColors {

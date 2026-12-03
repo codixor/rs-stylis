@@ -58,7 +58,7 @@ pub enum Source<'i> {
 }
 
 impl<'i> Parse<'i> for Source<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         match input.try_parse(UrlSource::parse) {
             Ok(url) => return Ok(Source::Url(url)),
             e @ Err(ParseError {
@@ -105,7 +105,7 @@ pub struct UrlSource<'i> {
 }
 
 impl<'i> Parse<'i> for UrlSource<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let url = Url::parse(input)?;
 
         let format = if input
@@ -178,7 +178,7 @@ pub enum FontFormat<'i> {
 }
 
 impl<'i> Parse<'i> for FontFormat<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let s = input.expect_ident_or_string()?;
         match_ignore_ascii_case! { &s,
           "woff" => Ok(FontFormat::WOFF),
@@ -272,7 +272,7 @@ pub struct UnicodeRange {
 }
 
 impl<'i> Parse<'i> for UnicodeRange {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let range = cssparser::UnicodeRange::parse(input)?;
         Ok(UnicodeRange {
             start: range.start,
@@ -362,7 +362,7 @@ impl FontStyle {
 }
 
 impl<'i> Parse<'i> for FontStyle {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         Ok(match FontStyleProperty::parse(input)? {
             FontStyleProperty::Normal => FontStyle::Normal,
             FontStyleProperty::Italic => FontStyle::Italic,
@@ -403,12 +403,12 @@ impl<'i> cssparser::DeclarationParser<'i> for FontFaceDeclarationParser {
     type Declaration = FontFaceProperty<'i>;
     type Error = ParserError<'i>;
 
-    fn parse_value<'t>(
+    fn parse_value(
         &mut self,
         name: CowRcStr<'i>,
-        input: &mut cssparser::Parser<'i, 't>,
+        input: &mut cssparser::Parser<'i>,
         _start: &cssparser::ParserState,
-    ) -> Result<Self::Declaration, cssparser::ParseError<'i, Self::Error>> {
+    ) -> Result<Self::Declaration, cssparser::ParseError<Self::Error>> {
         macro_rules! property {
             ($property: ident, $type: ty) => {
                 if let Ok(c) = <$type>::parse(input) {

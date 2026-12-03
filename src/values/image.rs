@@ -351,15 +351,12 @@ impl<'i> ImageSet<'i> {
 }
 
 impl<'i> Parse<'i> for ImageSet<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
-        let location = input.current_source_location();
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let f = input.expect_function()?;
         let vendor_prefix = match_ignore_ascii_case! { &*f,
           "image-set" => VendorPrefix::None,
           "-webkit-image-set" => VendorPrefix::WebKit,
-          _ => return Err(location.new_unexpected_token_error(
-            cssparser::Token::Ident(f.clone())
-          ))
+          _ => return Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&cssparser::Token::Ident(f.clone())).into())))
         };
 
         let options =
@@ -413,7 +410,7 @@ pub struct ImageSetOption<'i> {
 }
 
 impl<'i> Parse<'i> for ImageSetOption<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let image = if let Ok(url) = input.try_parse(Url::parse_url_or_string) {
             Image::Url(url)
         } else {
@@ -493,9 +490,9 @@ impl<'i> ImageSetOption<'i> {
     }
 }
 
-fn parse_file_type<'i, 't>(
-    input: &mut Parser<'i, 't>,
-) -> Result<CowRcStr<'i>, ParseError<'i, ParserError<'i>>> {
+fn parse_file_type<'i>(
+    input: &mut Parser<'i>,
+) -> Result<CowRcStr<'i>, ParseError<ParserError<'i>>> {
     input.expect_function_matching("type")?;
     input.parse_nested_block(|input| Ok(input.expect_string_cloned()?))
 }

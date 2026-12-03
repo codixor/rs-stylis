@@ -155,8 +155,7 @@ impl Gradient {
 }
 
 impl<'i> Parse<'i> for Gradient {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
-        let location = input.current_source_location();
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let func = input.expect_function()?.clone();
         input.parse_nested_block(|input| {
       match_ignore_ascii_case! { &func,
@@ -179,7 +178,7 @@ impl<'i> Parse<'i> for Gradient {
         "-o-radial-gradient" => Ok(Gradient::Radial(RadialGradient::parse(input, VendorPrefix::O)?)),
         "-o-repeating-radial-gradient" => Ok(Gradient::RepeatingRadial(RadialGradient::parse(input, VendorPrefix::O)?)),
         "-webkit-gradient" => Ok(Gradient::WebKitGradient(WebKitGradient::parse(input)?)),
-        _ => Err(location.new_unexpected_token_error(cssparser::Token::Ident(func.clone())))
+        _ => Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&cssparser::Token::Ident(func.clone())).into())))
       }
     })
     }
@@ -231,10 +230,10 @@ pub struct LinearGradient {
 }
 
 impl LinearGradient {
-    fn parse<'i, 't>(
-        input: &mut Parser<'i, 't>,
+    fn parse<'i>(
+        input: &mut Parser<'i>,
         vendor_prefix: VendorPrefix,
-    ) -> Result<LinearGradient, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<LinearGradient, ParseError<ParserError<'i>>> {
         let direction = if let Ok(direction) = input
             .try_parse(|input| LineDirection::parse(input, vendor_prefix != VendorPrefix::None))
         {
@@ -352,10 +351,10 @@ pub struct RadialGradient {
 }
 
 impl<'i> RadialGradient {
-    fn parse<'t>(
-        input: &mut Parser<'i, 't>,
+    fn parse(
+        input: &mut Parser<'i>,
         vendor_prefix: VendorPrefix,
-    ) -> Result<RadialGradient, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<RadialGradient, ParseError<ParserError<'i>>> {
         let shape = input.try_parse(EndingShape::parse).ok();
         let position = input
             .try_parse(|input| {
@@ -444,10 +443,10 @@ pub enum LineDirection {
 }
 
 impl LineDirection {
-    fn parse<'i, 't>(
-        input: &mut Parser<'i, 't>,
+    fn parse<'i>(
+        input: &mut Parser<'i>,
         is_prefixed: bool,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         // Spec allows unitless zero angles for gradients.
         // https://w3c.github.io/csswg-drafts/css-images-3/#linear-gradient-syntax
         if let Ok(angle) = input.try_parse(Angle::parse_with_unitless_zero) {
@@ -617,7 +616,7 @@ pub enum Circle {
 }
 
 impl<'i> Parse<'i> for Circle {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         if let Ok(extent) = input.try_parse(ShapeExtent::parse) {
             // The `circle` keyword is required. If it's not there, then it's an ellipse.
             input.expect_ident_matching("circle")?;
@@ -687,7 +686,7 @@ pub enum Ellipse {
 }
 
 impl<'i> Parse<'i> for Ellipse {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         if let Ok(extent) = input.try_parse(ShapeExtent::parse) {
             // The `ellipse` keyword is optional, but only if the `circle` keyword is not present.
             // If it is, then we'll re-parse as a circle.
@@ -774,7 +773,7 @@ pub struct ConicGradient {
 }
 
 impl ConicGradient {
-    fn parse<'i, 't>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse<'i>(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let angle = input.try_parse(|input| {
             input.expect_ident_matching("from")?;
             // Spec allows unitless zero angles for gradients.
@@ -859,7 +858,7 @@ pub struct ColorStop<D> {
 }
 
 impl<'i, D: Parse<'i>> Parse<'i> for ColorStop<D> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let color = CssColor::parse(input)?;
         let position = input.try_parse(D::parse).ok();
         Ok(ColorStop { color, position })
@@ -936,9 +935,9 @@ impl<D> IsCompatible for GradientItem<D> {
     }
 }
 
-fn parse_items<'i, 't, D: Parse<'i>>(
-    input: &mut Parser<'i, 't>,
-) -> Result<Vec<GradientItem<D>>, ParseError<'i, ParserError<'i>>> {
+fn parse_items<'i, D: Parse<'i>>(
+    input: &mut Parser<'i>,
+) -> Result<Vec<GradientItem<D>>, ParseError<ParserError<'i>>> {
     let mut items = Vec::new();
     let mut seen_stop = false;
 
@@ -1066,8 +1065,7 @@ pub enum WebKitGradient {
 }
 
 impl<'i> Parse<'i> for WebKitGradient {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
-        let location = input.current_source_location();
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let ident = input.expect_ident_cloned()?;
         input.expect_comma()?;
 
@@ -1102,7 +1100,7 @@ impl<'i> Parse<'i> for WebKitGradient {
               stops
             })
           },
-          _ => Err(location.new_unexpected_token_error(cssparser::Token::Ident(ident.clone())))
+          _ => Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&cssparser::Token::Ident(ident.clone())).into())))
         }
     }
 }
@@ -1189,8 +1187,7 @@ pub struct WebKitColorStop {
 }
 
 impl<'i> Parse<'i> for WebKitColorStop {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
-        let location = input.current_source_location();
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let function = input.expect_function()?.clone();
         input.parse_nested_block(|input| {
       let position = match_ignore_ascii_case! { &function,
@@ -1201,7 +1198,7 @@ impl<'i> Parse<'i> for WebKitColorStop {
         },
         "from" => 0.0,
         "to" => 1.0,
-        _ => return Err(location.new_unexpected_token_error(cssparser::Token::Ident(function.clone())))
+        _ => return Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&cssparser::Token::Ident(function.clone())).into())))
       };
       let color = CssColor::parse(input)?;
       Ok(WebKitColorStop { color, position })
@@ -1249,7 +1246,7 @@ pub struct WebKitGradientPoint {
 }
 
 impl<'i> Parse<'i> for WebKitGradientPoint {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let x = WebKitGradientPointComponent::parse(input)?;
         let y = WebKitGradientPointComponent::parse(input)?;
         Ok(WebKitGradientPoint { x, y })
@@ -1279,7 +1276,7 @@ pub enum WebKitGradientPointComponent<S> {
 }
 
 impl<'i, S: Parse<'i>> Parse<'i> for WebKitGradientPointComponent<S> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         if input
             .try_parse(|i| i.expect_ident_matching("center"))
             .is_ok()

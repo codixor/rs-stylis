@@ -326,7 +326,7 @@ pub enum FontFamily<'i> {
 }
 
 impl<'i> Parse<'i> for FontFamily<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         if let Ok(value) = input.try_parse(GenericFontFamily::parse) {
             return Ok(FontFamily::Generic(value));
         }
@@ -353,7 +353,7 @@ impl<'i> ToCss for FontFamily<'i> {
 pub struct FamilyName<'i>(CowArcStr<'i>);
 
 impl<'i> Parse<'i> for FamilyName<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         if let Ok(value) = input.try_parse(|i| i.expect_string_cloned()) {
             return Ok(FamilyName(value.into()));
         }
@@ -451,8 +451,7 @@ impl FontStyle {
 }
 
 impl<'i> Parse<'i> for FontStyle {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
-        let location = input.current_source_location();
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let ident = input.expect_ident()?;
         match_ignore_ascii_case! { &*ident,
           "normal" => Ok(FontStyle::Normal),
@@ -461,9 +460,7 @@ impl<'i> Parse<'i> for FontStyle {
             let angle = input.try_parse(Angle::parse).unwrap_or(FontStyle::default_oblique_angle());
             Ok(FontStyle::Oblique(angle))
           },
-          _ => Err(location.new_unexpected_token_error(
-            cssparser::Token::Ident(ident.clone())
-          ))
+          _ => Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&cssparser::Token::Ident(ident.clone())).into())))
         }
     }
 }
@@ -530,12 +527,10 @@ impl FontVariantCaps {
         matches!(self, FontVariantCaps::Normal | FontVariantCaps::SmallCaps)
     }
 
-    fn parse_css2<'i, 't>(
-        input: &mut Parser<'i, 't>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse_css2<'i>(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let value = Self::parse(input)?;
         if !value.is_css2() {
-            return Err(input.new_custom_error(ParserError::InvalidValue));
+            return Err(cssparser::ParseError::custom(ParserError::InvalidValue));
         }
         Ok(value)
     }
@@ -626,7 +621,7 @@ define_shorthand! {
 }
 
 impl<'i> Parse<'i> for Font<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut style = None;
         let mut weight = None;
         let mut stretch = None;
@@ -677,12 +672,18 @@ impl<'i> Parse<'i> for Font<'i> {
         }
 
         if count > 4 {
-            return Err(input.new_custom_error(ParserError::InvalidDeclaration));
+            return Err(cssparser::ParseError::custom(
+                ParserError::InvalidDeclaration,
+            ));
         }
 
         let size = match size {
             Some(s) => s,
-            None => return Err(input.new_custom_error(ParserError::InvalidDeclaration)),
+            None => {
+                return Err(cssparser::ParseError::custom(
+                    ParserError::InvalidDeclaration,
+                ));
+            }
         };
 
         let line_height = if input.try_parse(|input| input.expect_delim('/')).is_ok() {

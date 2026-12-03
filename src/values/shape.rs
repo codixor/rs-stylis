@@ -104,21 +104,20 @@ impl Default for FillRule {
 }
 
 impl<'i> Parse<'i> for BasicShape {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
-        let location = input.current_source_location();
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let f = input.expect_function()?;
         match_ignore_ascii_case! { &f,
           "inset" => Ok(BasicShape::Inset(input.parse_nested_block(InsetRect::parse)?)),
           "circle" => Ok(BasicShape::Circle(input.parse_nested_block(Circle::parse)?)),
           "ellipse" => Ok(BasicShape::Ellipse(input.parse_nested_block(Ellipse::parse)?)),
           "polygon" => Ok(BasicShape::Polygon(input.parse_nested_block(Polygon::parse)?)),
-          _ => Err(location.new_unexpected_token_error(Token::Ident(f.clone()))),
+          _ => Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&Token::Ident(f.clone())).into()))),
         }
     }
 }
 
 impl<'i> Parse<'i> for InsetRect {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let rect = Rect::parse(input)?;
         let radius = if input
             .try_parse(|input| input.expect_ident_matching("round"))
@@ -133,7 +132,7 @@ impl<'i> Parse<'i> for InsetRect {
 }
 
 impl<'i> Parse<'i> for Circle {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let radius = input.try_parse(ShapeRadius::parse).unwrap_or_default();
         let position = if input
             .try_parse(|input| input.expect_ident_matching("at"))
@@ -155,9 +154,9 @@ impl Default for ShapeRadius {
 }
 
 impl<'i> Parse<'i> for Ellipse {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let (x, y) = input
-            .try_parse(|input| -> Result<_, ParseError<'i, ParserError<'i>>> {
+            .try_parse(|input| -> Result<_, ParseError<ParserError<'i>>> {
                 Ok((ShapeRadius::parse(input)?, ShapeRadius::parse(input)?))
             })
             .unwrap_or_default();
@@ -180,7 +179,7 @@ impl<'i> Parse<'i> for Ellipse {
 }
 
 impl<'i> Parse<'i> for Polygon {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let fill_rule = input.try_parse(FillRule::parse);
         if fill_rule.is_ok() {
             input.expect_comma()?;
@@ -195,7 +194,7 @@ impl<'i> Parse<'i> for Polygon {
 }
 
 impl<'i> Parse<'i> for Point {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let x = LengthPercentage::parse(input)?;
         let y = LengthPercentage::parse(input)?;
         Ok(Point { x, y })

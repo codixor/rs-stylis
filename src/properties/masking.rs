@@ -210,7 +210,7 @@ define_list_shorthand! {
 }
 
 impl<'i> Parse<'i> for Mask<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut image: Option<Image> = None;
         let mut position: Option<Position> = None;
         let mut size: Option<BackgroundSize> = None;
@@ -379,7 +379,7 @@ pub enum ClipPath<'i> {
 }
 
 impl<'i> Parse<'i> for ClipPath<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         if let Ok(url) = input.try_parse(Url::parse) {
             return Ok(ClipPath::Url(url));
         }
@@ -467,7 +467,7 @@ define_shorthand! {
 }
 
 impl<'i> Parse<'i> for MaskBorder<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut mode: Option<MaskBorderMode> = None;
         let border_image = BorderImage::parse_with_callback(input, |input| {
             if mode.is_none() {
@@ -490,7 +490,9 @@ impl<'i> Parse<'i> for MaskBorder<'i> {
                 mode: mode.unwrap_or_default(),
             })
         } else {
-            Err(input.new_custom_error(ParserError::InvalidDeclaration))
+            Err(cssparser::ParseError::custom(
+                ParserError::InvalidDeclaration,
+            ))
         }
     }
 }

@@ -32,7 +32,7 @@ define_list_shorthand! {
 }
 
 impl<'i> Parse<'i> for Transition<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut property = None;
         let mut duration = None;
         let mut delay = None;

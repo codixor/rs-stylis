@@ -61,7 +61,7 @@ impl<'i> Default for ContainerNameList<'i> {
 }
 
 impl<'i> Parse<'i> for ContainerNameList<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         if input
             .try_parse(|input| input.expect_ident_matching("none"))
             .is_ok()
@@ -122,7 +122,7 @@ define_shorthand! {
 }
 
 impl<'i> Parse<'i> for Container<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let name = ContainerNameList::parse(input)?;
         let container_type = if input.try_parse(|input| input.expect_delim('/')).is_ok() {
             ContainerType::parse(input)?

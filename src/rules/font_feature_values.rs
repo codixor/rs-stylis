@@ -25,12 +25,12 @@ pub struct FontFeatureValuesRule<'i> {
 }
 
 impl<'i> FontFeatureValuesRule<'i> {
-    pub(crate) fn parse<'t, 'o>(
+    pub(crate) fn parse<'o>(
         family_names: Vec<FamilyName<'i>>,
-        input: &mut Parser<'i, 't>,
+        input: &mut Parser<'i>,
         loc: Location,
         options: &ParserOptions<'o, 'i>,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut rules = IndexMap::new();
         let mut rule_parser = FontFeatureValuesRuleParser {
             rules: &mut rules,
@@ -39,12 +39,12 @@ impl<'i> FontFeatureValuesRule<'i> {
         let mut parser = RuleBodyParser::new(input, &mut rule_parser);
 
         while let Some(decl_or_rule) = parser.next() {
-            if let Err((err, _)) = decl_or_rule {
+            if let Err((err, _, location)) = decl_or_rule {
                 if parser.parser.options.error_recovery {
-                    parser.parser.options.warn(err);
+                    parser.parser.options.warn(err, location);
                     continue;
                 }
-                return Err(err);
+                return Err(ParserError::located(err, location));
             }
         }
 
@@ -71,22 +71,22 @@ impl<'a, 'o, 'i> cssparser::AtRuleParser<'i> for FontFeatureValuesRuleParser<'a,
     type AtRule = ();
     type Error = ParserError<'i>;
 
-    fn parse_prelude<'t>(
+    fn parse_prelude(
         &mut self,
         name: CowRcStr<'i>,
-        input: &mut Parser<'i, 't>,
-    ) -> Result<Self::Prelude, ParseError<'i, Self::Error>> {
-        let loc = input.current_source_location();
-        FontFeatureSubruleType::parse_string(&name)
-            .map_err(|_| loc.new_custom_error(ParserError::AtRuleInvalid(name.clone().into())))
+        _input: &mut Parser<'i>,
+    ) -> Result<Self::Prelude, ParseError<Self::Error>> {
+        FontFeatureSubruleType::parse_string(&name).map_err(|_| {
+            cssparser::ParseError::custom(ParserError::AtRuleInvalid(name.clone().into()))
+        })
     }
 
-    fn parse_block<'t>(
+    fn parse_block(
         &mut self,
         prelude: Self::Prelude,
         start: &ParserState,
-        input: &mut Parser<'i, 't>,
-    ) -> Result<Self::AtRule, ParseError<'i, Self::Error>> {
+        input: &mut Parser<'i>,
+    ) -> Result<Self::AtRule, ParseError<Self::Error>> {
         let loc = start.source_location();
         let mut decls = IndexMap::new();
         let mut has_existing = false;
@@ -99,12 +99,12 @@ impl<'a, 'o, 'i> cssparser::AtRuleParser<'i> for FontFeatureValuesRuleParser<'a,
         let mut decl_parser = FontFeatureDeclarationParser { declarations };
         let mut parser = RuleBodyParser::new(input, &mut decl_parser);
         while let Some(decl) = parser.next() {
-            if let Err((err, _)) = decl {
+            if let Err((err, _, location)) = decl {
                 if self.options.error_recovery {
-                    self.options.warn(err);
+                    self.options.warn(err, location);
                     continue;
                 }
-                return Err(err);
+                return Err(ParserError::located(err, location));
             }
         }
 
@@ -258,12 +258,12 @@ impl<'a, 'i> cssparser::DeclarationParser<'i> for FontFeatureDeclarationParser<'
     type Declaration = ();
     type Error = ParserError<'i>;
 
-    fn parse_value<'t>(
+    fn parse_value(
         &mut self,
         name: CowRcStr<'i>,
-        input: &mut cssparser::Parser<'i, 't>,
+        input: &mut cssparser::Parser<'i>,
         _start: &cssparser::ParserState,
-    ) -> Result<Self::Declaration, cssparser::ParseError<'i, Self::Error>> {
+    ) -> Result<Self::Declaration, cssparser::ParseError<Self::Error>> {
         let mut indices = SmallVec::new();
         loop {
             if let Ok(value) = CSSInteger::parse(input) {
@@ -274,7 +274,7 @@ impl<'a, 'i> cssparser::DeclarationParser<'i> for FontFeatureDeclarationParser<'
         }
 
         if indices.is_empty() {
-            return Err(input.new_custom_error(ParserError::InvalidValue));
+            return Err(cssparser::ParseError::custom(ParserError::InvalidValue));
         }
 
         self.declarations.insert(Ident(name.into()), indices);

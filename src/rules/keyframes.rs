@@ -45,13 +45,13 @@ pub enum KeyframesName<'i> {
 }
 
 impl<'i> Parse<'i> for KeyframesName<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         match input.next()?.clone() {
             Token::Ident(ref s) => {
                 // CSS-wide keywords without quotes throws an error.
                 match_ignore_ascii_case! { &*s,
                   "none" | "initial" | "inherit" | "unset" | "default" | "revert" | "revert-layer" => {
-                    Err(input.new_unexpected_token_error(Token::Ident(s.clone())))
+                    Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&Token::Ident(s.clone())).into())))
                   },
                   _ => {
                     Ok(KeyframesName::Ident(CustomIdent(s.into())))
@@ -60,7 +60,11 @@ impl<'i> Parse<'i> for KeyframesName<'i> {
             }
 
             Token::QuotedString(ref s) => Ok(KeyframesName::Custom(s.into())),
-            t => return Err(input.new_unexpected_token_error(t.clone())),
+            t => {
+                return Err(cssparser::ParseError::custom(ParserError::UnexpectedToken(
+                    (&t).into(),
+                )));
+            }
         }
     }
 }
@@ -260,7 +264,7 @@ pub struct TimelineRangePercentage {
 }
 
 impl<'i> Parse<'i> for TimelineRangePercentage {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let name = TimelineRangeName::parse(input)?;
         let percentage = Percentage::parse(input)?;
         Ok(TimelineRangePercentage { name, percentage })
@@ -356,19 +360,19 @@ impl<'a, 'i> QualifiedRuleParser<'i> for KeyframeListParser {
     type QualifiedRule = Keyframe<'i>;
     type Error = ParserError<'i>;
 
-    fn parse_prelude<'t>(
+    fn parse_prelude(
         &mut self,
-        input: &mut Parser<'i, 't>,
-    ) -> Result<Self::Prelude, ParseError<'i, ParserError<'i>>> {
+        input: &mut Parser<'i>,
+    ) -> Result<Self::Prelude, ParseError<ParserError<'i>>> {
         input.parse_comma_separated(KeyframeSelector::parse)
     }
 
-    fn parse_block<'t>(
+    fn parse_block(
         &mut self,
         selectors: Self::Prelude,
         _: &ParserState,
-        input: &mut Parser<'i, 't>,
-    ) -> Result<Self::QualifiedRule, ParseError<'i, ParserError<'i>>> {
+        input: &mut Parser<'i>,
+    ) -> Result<Self::QualifiedRule, ParseError<ParserError<'i>>> {
         // For now there are no options that apply within @keyframes
         let options = ParserOptions::default();
         Ok(Keyframe {

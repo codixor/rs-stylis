@@ -163,10 +163,10 @@ impl<'i> SyntaxString {
     }
 
     /// Parses a value according to the syntax grammar.
-    pub fn parse_value<'t>(
+    pub fn parse_value(
         &self,
-        input: &mut Parser<'i, 't>,
-    ) -> Result<ParsedComponent<'i>, ParseError<'i, ParserError<'i>>> {
+        input: &mut Parser<'i>,
+    ) -> Result<ParsedComponent<'i>, ParseError<ParserError<'i>>> {
         match self {
             SyntaxString::Universal => Ok(ParsedComponent::TokenList(TokenList::parse(
                 input,
@@ -179,8 +179,8 @@ impl<'i> SyntaxString {
                     let state = input.state();
                     let mut parsed = Vec::new();
                     loop {
-                        let value: Result<ParsedComponent<'i>, ParseError<'i, ParserError<'i>>> =
-                            input.try_parse(|input| {
+                        let value: Result<ParsedComponent<'i>, ParseError<ParserError<'i>>> = input
+                            .try_parse(|input| {
                                 Ok(match &component.kind {
                                     SyntaxComponentKind::Length => ParsedComponent::Length(
                                         values::length::Length::parse(input)?,
@@ -238,11 +238,12 @@ impl<'i> SyntaxString {
                                         )
                                     }
                                     SyntaxComponentKind::Literal(value) => {
-                                        let location = input.current_source_location();
                                         let ident = input.expect_ident()?;
                                         if *ident != &value {
-                                            return Err(location.new_unexpected_token_error(
-                                                Token::Ident(ident.clone()),
+                                            return Err(cssparser::ParseError::custom(
+                                                ParserError::UnexpectedToken(
+                                                    (&Token::Ident(ident.clone())).into(),
+                                                ),
                                             ));
                                         }
                                         ParsedComponent::Literal(ident.into())
@@ -290,12 +291,11 @@ impl<'i> SyntaxString {
     }
 
     /// Parses a value from a string according to the syntax grammar.
-    pub fn parse_value_from_string<'t>(
+    pub fn parse_value_from_string(
         &self,
         input: &'i str,
-    ) -> Result<ParsedComponent<'i>, ParseError<'i, ParserError<'i>>> {
-        let mut input = ParserInput::new(input);
-        let mut parser = Parser::new(&mut input);
+    ) -> Result<ParsedComponent<'i>, ParseError<ParserError<'i>>> {
+        let mut parser = Parser::new(input);
         self.parse_value(&mut parser)
     }
 }
@@ -385,10 +385,10 @@ fn is_name_code_point(c: char) -> bool {
 }
 
 impl<'i> Parse<'i> for SyntaxString {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let string = input.expect_string_cloned()?;
         SyntaxString::parse_string(string.as_ref())
-            .map_err(|_| input.new_custom_error(ParserError::InvalidValue))
+            .map_err(|_| cssparser::ParseError::custom(ParserError::InvalidValue))
     }
 }
 

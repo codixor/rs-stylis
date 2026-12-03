@@ -65,7 +65,7 @@ impl Default for BorderImageRepeat {
 }
 
 impl<'i> Parse<'i> for BorderImageRepeat {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let horizontal = BorderImageRepeatKeyword::parse(input)?;
         let vertical = input.try_parse(BorderImageRepeatKeyword::parse).ok();
         Ok(BorderImageRepeat {
@@ -140,7 +140,7 @@ impl Default for BorderImageSlice {
 }
 
 impl<'i> Parse<'i> for BorderImageSlice {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut fill = input.try_parse(|i| i.expect_ident_matching("fill")).is_ok();
         let offsets = Rect::parse(input)?;
         if !fill {
@@ -187,18 +187,18 @@ define_shorthand! {
 }
 
 impl<'i> Parse<'i> for BorderImage<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         BorderImage::parse_with_callback(input, |_| false)
     }
 }
 
 impl<'i> BorderImage<'i> {
-    pub(crate) fn parse_with_callback<'t, F>(
-        input: &mut Parser<'i, 't>,
+    pub(crate) fn parse_with_callback<F>(
+        input: &mut Parser<'i>,
         mut callback: F,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>>
+    ) -> Result<Self, ParseError<ParserError<'i>>>
     where
-        F: FnMut(&mut Parser<'i, 't>) -> bool,
+        F: FnMut(&mut Parser<'i>) -> bool,
     {
         let mut source: Option<Image> = None;
         let mut slice: Option<BorderImageSlice> = None;
@@ -210,7 +210,7 @@ impl<'i> BorderImage<'i> {
                 if let Ok(value) = input.try_parse(|input| BorderImageSlice::parse(input)) {
                     slice = Some(value);
                     // Parse border image width and outset, if applicable.
-                    let maybe_width_outset: Result<_, cssparser::ParseError<'_, ParserError<'i>>> =
+                    let maybe_width_outset: Result<_, cssparser::ParseError<ParserError<'i>>> =
                         input.try_parse(|input| {
                             input.expect_delim('/')?;
 
@@ -225,7 +225,9 @@ impl<'i> BorderImage<'i> {
                                 })
                                 .ok();
                             if w.is_none() && o.is_none() {
-                                Err(input.new_custom_error(ParserError::InvalidDeclaration))
+                                Err(cssparser::ParseError::custom(
+                                    ParserError::InvalidDeclaration,
+                                ))
                             } else {
                                 Ok((w, o))
                             }
@@ -273,7 +275,9 @@ impl<'i> BorderImage<'i> {
                 repeat: repeat.unwrap_or_default(),
             })
         } else {
-            Err(input.new_custom_error(ParserError::InvalidDeclaration))
+            Err(cssparser::ParseError::custom(
+                ParserError::InvalidDeclaration,
+            ))
         }
     }
 

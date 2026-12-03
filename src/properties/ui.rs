@@ -49,7 +49,7 @@ pub struct CursorImage<'i> {
 }
 
 impl<'i> Parse<'i> for CursorImage<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let url = Url::parse(input)?;
         let hotspot = if let Ok(x) = input.try_parse(CSSNumber::parse) {
             let y = CSSNumber::parse(input)?;
@@ -135,7 +135,7 @@ pub struct Cursor<'i> {
 }
 
 impl<'i> Parse<'i> for Cursor<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut images = SmallVec::new();
         loop {
             match input.try_parse(CursorImage::parse) {
@@ -337,7 +337,7 @@ impl<'i> Appearance<'i> {
 }
 
 impl<'i> Parse<'i> for Appearance<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let ident = input.expect_ident()?;
         Ok(Self::from_str(ident.as_ref()).unwrap_or_else(|| Appearance::NonStandard(ident.into())))
     }
@@ -366,7 +366,7 @@ bitflags! {
 }
 
 impl<'i> Parse<'i> for ColorScheme {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut res = ColorScheme::empty();
         let ident = input.expect_ident()?;
         match_ignore_ascii_case! { &ident,
@@ -379,11 +379,11 @@ impl<'i> Parse<'i> for ColorScheme {
 
         while let Ok(ident) = input.try_parse(|input| input.expect_ident_cloned()) {
             match_ignore_ascii_case! { &ident,
-              "normal" => return Err(input.new_custom_error(ParserError::InvalidValue)),
+              "normal" => return Err(cssparser::ParseError::custom(ParserError::InvalidValue)),
               "only" => {
                 // Only must be at the start or the end, not in the middle.
                 if res.contains(ColorScheme::Only) {
-                  return Err(input.new_custom_error(ParserError::InvalidValue));
+                  return Err(cssparser::ParseError::custom(ParserError::InvalidValue));
                 }
                 res |= ColorScheme::Only;
                 return Ok(res);

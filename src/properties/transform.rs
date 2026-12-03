@@ -22,7 +22,7 @@ use std::f32::consts::PI;
 pub struct TransformList(pub Vec<Transform>);
 
 impl<'i> Parse<'i> for TransformList {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         if input
             .try_parse(|input| input.expect_ident_matching("none"))
             .is_ok()
@@ -929,10 +929,9 @@ impl Matrix3d<f32> {
 }
 
 impl<'i> Parse<'i> for Transform {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let function = input.expect_function()?.clone();
         input.parse_nested_block(|input| {
-            let location = input.current_source_location();
             match_ignore_ascii_case! { &function,
               "matrix" => {
                 let a = f32::parse(input)?;
@@ -1107,9 +1106,7 @@ impl<'i> Parse<'i> for Transform {
                 let len = Length::parse(input)?;
                 Ok(Transform::Perspective(len))
               },
-              _ => Err(location.new_unexpected_token_error(
-                cssparser::Token::Ident(function.clone())
-              ))
+              _ => Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&cssparser::Token::Ident(function.clone())).into())))
             }
         })
     }
@@ -1568,7 +1565,7 @@ pub enum Translate {
 }
 
 impl<'i> Parse<'i> for Translate {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         if input.try_parse(|i| i.expect_ident_matching("none")).is_ok() {
             return Ok(Translate::None);
         }
@@ -1646,7 +1643,7 @@ pub struct Rotate {
 }
 
 impl<'i> Parse<'i> for Rotate {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         if input.try_parse(|i| i.expect_ident_matching("none")).is_ok() {
             return Ok(Rotate {
                 x: 0.0,
@@ -1659,19 +1656,16 @@ impl<'i> Parse<'i> for Rotate {
         let angle = input.try_parse(Angle::parse);
         let (x, y, z) = input
             .try_parse(|input| {
-                let location = input.current_source_location();
                 let ident = input.expect_ident()?;
                 match_ignore_ascii_case! { &*ident,
                   "x" => Ok((1.0, 0.0, 0.0)),
                   "y" => Ok((0.0, 1.0, 0.0)),
                   "z" => Ok((0.0, 0.0, 1.0)),
-                  _ => Err(location.new_unexpected_token_error(
-                    cssparser::Token::Ident(ident.clone())
-                  ))
+                  _ => Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&cssparser::Token::Ident(ident.clone())).into())))
                 }
             })
             .or_else(
-                |_: ParseError<'i, ParserError<'i>>| -> Result<_, ParseError<'i, ParserError<'i>>> {
+                |_: ParseError<ParserError<'i>>| -> Result<_, ParseError<ParserError<'i>>> {
                     input.try_parse(|input| {
                         Ok((f32::parse(input)?, f32::parse(input)?, f32::parse(input)?))
                     })
@@ -1735,7 +1729,7 @@ pub enum Scale {
 }
 
 impl<'i> Parse<'i> for Scale {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         if input.try_parse(|i| i.expect_ident_matching("none")).is_ok() {
             return Ok(Scale::None);
         }

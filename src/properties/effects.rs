@@ -39,12 +39,11 @@ pub enum Filter<'i> {
 }
 
 impl<'i> Parse<'i> for Filter<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         if let Ok(url) = input.try_parse(Url::parse) {
             return Ok(Filter::Url(url));
         }
 
-        let location = input.current_source_location();
         let function = input.expect_function()?;
         match_ignore_ascii_case! { &function,
           "blur" => {
@@ -98,9 +97,7 @@ impl<'i> Parse<'i> for Filter<'i> {
               Ok(Filter::DropShadow(DropShadow::parse(input)?))
             })
           },
-          _ => Err(location.new_unexpected_token_error(
-            cssparser::Token::Ident(function.clone())
-          ))
+          _ => Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&cssparser::Token::Ident(function.clone())).into())))
         }
     }
 }
@@ -220,7 +217,7 @@ pub struct DropShadow {
 }
 
 impl<'i> Parse<'i> for DropShadow {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut color = None;
         let mut lengths = None;
 
@@ -249,7 +246,9 @@ impl<'i> Parse<'i> for DropShadow {
             break;
         }
 
-        let lengths = lengths.ok_or(input.new_error(BasicParseErrorKind::QualifiedRuleInvalid))?;
+        let lengths = lengths.ok_or(cssparser::ParseError::from_basic_kind(
+            BasicParseErrorKind::QualifiedRuleInvalid,
+        ))?;
         Ok(DropShadow {
             color: color.unwrap_or(CssColor::current_color()),
             x_offset: lengths.0,
@@ -302,7 +301,7 @@ pub enum FilterList<'i> {
 }
 
 impl<'i> Parse<'i> for FilterList<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         if input
             .try_parse(|input| input.expect_ident_matching("none"))
             .is_ok()

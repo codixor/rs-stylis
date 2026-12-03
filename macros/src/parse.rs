@@ -33,7 +33,7 @@ pub fn derive_parse(input: TokenStream) -> TokenStream {
 
     let output = quote! {
       impl #impl_generics Parse<#lifetime> for #ident #ty_generics #where_clause {
-        fn parse<'t>(input: &mut Parser<#lifetime, 't>) -> Result<Self, ParseError<#lifetime, ParserError<#lifetime>>> {
+        fn parse(input: &mut Parser<#lifetime>) -> Result<Self, ParseError<ParserError<#lifetime>>> {
           #imp
         }
       }
@@ -122,7 +122,7 @@ fn derive_enum(data: &DataEnum, ident: &Ident, opts: &CssOptions) -> TokenStream
             non_idents.push(quote! {
                 if let Ok(value) = input.try_parse(|input| {
                     #(#parse_fields)*
-                    Ok::<_, ParseError<'_, ParserError<'_>>>(#constructor)
+                    Ok::<_, ParseError<ParserError<'_>>>(#constructor)
                 }) {
                     return Ok(value);
                 }
@@ -148,13 +148,10 @@ fn derive_enum(data: &DataEnum, ident: &Ident, opts: &CssOptions) -> TokenStream
             })
             .collect::<Vec<_>>();
         quote! {
-          let location = input.current_source_location();
           let ident = input.expect_ident()?;
           cssparser::match_ignore_ascii_case! { &*ident,
             #(#idents)*
-            _ => Err(location.new_unexpected_token_error(
-              cssparser::Token::Ident(ident.clone())
-            ))
+            _ => Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&cssparser::Token::Ident(ident.clone())).into())))
           }
         }
     };

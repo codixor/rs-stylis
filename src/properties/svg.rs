@@ -119,7 +119,7 @@ pub enum StrokeDasharray {
 }
 
 impl<'i> Parse<'i> for StrokeDasharray {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         if input
             .try_parse(|input| input.expect_ident_matching("none"))
             .is_ok()
@@ -131,12 +131,13 @@ impl<'i> Parse<'i> for StrokeDasharray {
         let mut results = vec![LengthPercentage::parse(input)?];
         loop {
             input.skip_whitespace();
-            let comma_location = input.current_source_location();
             let comma = input.try_parse(|i| i.expect_comma()).is_ok();
             if let Ok(item) = input.try_parse(LengthPercentage::parse) {
                 results.push(item);
             } else if comma {
-                return Err(comma_location.new_unexpected_token_error(Token::Comma));
+                return Err(cssparser::ParseError::custom(ParserError::UnexpectedToken(
+                    (&Token::Comma).into(),
+                )));
             } else {
                 break;
             }

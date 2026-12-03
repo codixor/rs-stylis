@@ -29,11 +29,11 @@ pub struct PropertyRule<'i> {
 }
 
 impl<'i> PropertyRule<'i> {
-    pub(crate) fn parse<'t>(
+    pub(crate) fn parse(
         name: DashedIdent<'i>,
-        input: &mut Parser<'i, 't>,
+        input: &mut Parser<'i>,
         loc: Location,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut parser = PropertyRuleDeclarationParser {
             syntax: None,
             inherits: None,
@@ -44,30 +44,28 @@ impl<'i> PropertyRule<'i> {
         while let Some(decl) = decl_parser.next() {
             match decl {
                 Ok(()) => {}
-                Err((e, _)) => return Err(e),
+                Err((e, _, location)) => return Err(ParserError::located(e, location)),
             }
         }
 
         // `syntax` and `inherits` are always required.
         let parser = decl_parser.parser;
-        let syntax = parser.syntax.clone().ok_or(
-            decl_parser
-                .input
-                .new_custom_error(ParserError::AtRuleBodyInvalid),
-        )?;
-        let inherits = parser.inherits.clone().ok_or(
-            decl_parser
-                .input
-                .new_custom_error(ParserError::AtRuleBodyInvalid),
-        )?;
+        let syntax = parser.syntax.clone().ok_or(cssparser::ParseError::custom(
+            ParserError::AtRuleBodyInvalid,
+        ))?;
+        let inherits = parser
+            .inherits
+            .clone()
+            .ok_or(cssparser::ParseError::custom(
+                ParserError::AtRuleBodyInvalid,
+            ))?;
 
         // `initial-value` is required unless the syntax is a universal definition.
         let initial_value = match syntax {
             SyntaxString::Universal => match parser.initial_value {
                 None => None,
                 Some(val) => {
-                    let mut input = ParserInput::new(val);
-                    let mut parser = Parser::new(&mut input);
+                    let mut parser = Parser::new(val);
 
                     if parser.is_exhausted() {
                         Some(ParsedComponent::TokenList(TokenList(vec![])))
@@ -77,11 +75,10 @@ impl<'i> PropertyRule<'i> {
                 }
             },
             _ => {
-                let val = parser
-                    .initial_value
-                    .ok_or(input.new_custom_error(ParserError::AtRuleBodyInvalid))?;
-                let mut input = ParserInput::new(val);
-                let mut parser = Parser::new(&mut input);
+                let val = parser.initial_value.ok_or(cssparser::ParseError::custom(
+                    ParserError::AtRuleBodyInvalid,
+                ))?;
+                let mut parser = Parser::new(val);
                 Some(syntax.parse_value(&mut parser)?)
             }
         };
@@ -150,26 +147,23 @@ impl<'i> cssparser::DeclarationParser<'i> for PropertyRuleDeclarationParser<'i> 
     type Declaration = ();
     type Error = ParserError<'i>;
 
-    fn parse_value<'t>(
+    fn parse_value(
         &mut self,
         name: CowRcStr<'i>,
-        input: &mut cssparser::Parser<'i, 't>,
+        input: &mut cssparser::Parser<'i>,
         _start: &cssparser::ParserState,
-    ) -> Result<Self::Declaration, cssparser::ParseError<'i, Self::Error>> {
+    ) -> Result<Self::Declaration, cssparser::ParseError<Self::Error>> {
         match_ignore_ascii_case! { &name,
           "syntax" => {
             let syntax = SyntaxString::parse(input)?;
             self.syntax = Some(syntax);
           },
           "inherits" => {
-            let location = input.current_source_location();
             let ident = input.expect_ident()?;
             let inherits = match_ignore_ascii_case! {&*ident,
               "true" => true,
               "false" => false,
-              _ => return Err(location.new_unexpected_token_error(
-                cssparser::Token::Ident(ident.clone())
-              ))
+              _ => return Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&cssparser::Token::Ident(ident.clone())).into())))
             };
             self.inherits = Some(inherits);
           },
@@ -180,7 +174,7 @@ impl<'i> cssparser::DeclarationParser<'i> for PropertyRuleDeclarationParser<'i> 
             let initial_value = input.slice_from(start);
             self.initial_value = Some(initial_value);
           },
-          _ => return Err(input.new_custom_error(ParserError::InvalidDeclaration))
+          _ => return Err(cssparser::ParseError::custom(ParserError::InvalidDeclaration))
         }
 
         return Ok(());

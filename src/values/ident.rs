@@ -21,8 +21,7 @@ use super::string::impl_string_type;
 pub struct CustomIdent<'i>(pub CowArcStr<'i>);
 
 impl<'i> Parse<'i> for CustomIdent<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
-        let location = input.current_source_location();
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let ident = input.expect_ident()?;
         let valid = match_ignore_ascii_case! { &ident,
           "initial" | "inherit" | "unset" | "default" | "revert" | "revert-layer" => false,
@@ -30,7 +29,9 @@ impl<'i> Parse<'i> for CustomIdent<'i> {
         };
 
         if !valid {
-            return Err(location.new_unexpected_token_error(Token::Ident(ident.clone())));
+            return Err(cssparser::ParseError::custom(ParserError::UnexpectedToken(
+                (&Token::Ident(ident.clone())).into(),
+            )));
         }
 
         Ok(CustomIdent(ident.into()))
@@ -79,7 +80,7 @@ pub enum NoneOrCustomIdentList<'i> {
 }
 
 impl<'i> Parse<'i> for NoneOrCustomIdentList<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut types = SmallVec::new();
         loop {
             if let Ok(ident) = input.try_parse(CustomIdent::parse) {
@@ -88,7 +89,7 @@ impl<'i> Parse<'i> for NoneOrCustomIdentList<'i> {
                         return Ok(NoneOrCustomIdentList::None);
                     }
 
-                    return Err(input.new_custom_error(ParserError::InvalidValue));
+                    return Err(cssparser::ParseError::custom(ParserError::InvalidValue));
                 }
 
                 types.push(ident);
@@ -130,11 +131,12 @@ impl<'i> ToCss for NoneOrCustomIdentList<'i> {
 pub struct DashedIdent<'i>(pub CowArcStr<'i>);
 
 impl<'i> Parse<'i> for DashedIdent<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
-        let location = input.current_source_location();
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let ident = input.expect_ident()?;
         if !ident.starts_with("--") {
-            return Err(location.new_unexpected_token_error(Token::Ident(ident.clone())));
+            return Err(cssparser::ParseError::custom(ParserError::UnexpectedToken(
+                (&Token::Ident(ident.clone())).into(),
+            )));
         }
 
         Ok(DashedIdent(ident.into()))
@@ -167,10 +169,10 @@ pub struct DashedIdentReference<'i> {
 }
 
 impl<'i> ParseWithOptions<'i> for DashedIdentReference<'i> {
-    fn parse_with_options<'t>(
-        input: &mut Parser<'i, 't>,
+    fn parse_with_options(
+        input: &mut Parser<'i>,
         options: &crate::stylesheet::ParserOptions,
-    ) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    ) -> Result<Self, ParseError<ParserError<'i>>> {
         let ident = DashedIdent::parse(input)?;
 
         let from = match &options.css_modules {
@@ -218,7 +220,7 @@ impl<'i> ToCss for DashedIdentReference<'i> {
 pub struct Ident<'i>(pub CowArcStr<'i>);
 
 impl<'i> Parse<'i> for Ident<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let ident = input.expect_ident()?;
         Ok(Ident(ident.into()))
     }

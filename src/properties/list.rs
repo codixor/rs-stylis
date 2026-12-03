@@ -163,7 +163,7 @@ counter_styles! {
 }
 
 impl<'i> Parse<'i> for CounterStyle<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         if let Ok(predefined) = input.try_parse(PredefinedCounterStyle::parse) {
             return Ok(CounterStyle::Predefined(predefined));
         }
@@ -312,7 +312,7 @@ define_shorthand! {
 }
 
 impl<'i> Parse<'i> for ListStyle<'i> {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let mut position = None;
         let mut image = None;
         let mut list_style_type = None;
@@ -326,7 +326,7 @@ impl<'i> Parse<'i> for ListStyle<'i> {
             {
                 nones += 1;
                 if nones > 2 {
-                    return Err(input.new_custom_error(ParserError::InvalidValue));
+                    return Err(cssparser::ParseError::custom(ParserError::InvalidValue));
                 }
                 continue;
             }
@@ -378,7 +378,7 @@ impl<'i> Parse<'i> for ListStyle<'i> {
                 image: image.unwrap_or_default(),
                 list_style_type: list_style_type.unwrap_or_default(),
             }),
-            _ => Err(input.new_custom_error(ParserError::InvalidValue)),
+            _ => Err(cssparser::ParseError::custom(ParserError::InvalidValue)),
         }
     }
 }

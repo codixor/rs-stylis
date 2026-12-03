@@ -25,8 +25,7 @@ pub enum BaselinePosition {
 }
 
 impl<'i> Parse<'i> for BaselinePosition {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
-        let location = input.current_source_location();
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let ident = input.expect_ident()?;
         match_ignore_ascii_case! { &*ident,
           "baseline" => Ok(BaselinePosition::First),
@@ -38,9 +37,7 @@ impl<'i> Parse<'i> for BaselinePosition {
             input.expect_ident_matching("baseline")?;
             Ok(BaselinePosition::Last)
           },
-          _ => Err(location.new_unexpected_token_error(
-            cssparser::Token::Ident(ident.clone())
-          ))
+          _ => Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&cssparser::Token::Ident(ident.clone())).into())))
         }
     }
 }
@@ -144,7 +141,7 @@ pub enum JustifyContent {
 }
 
 impl<'i> Parse<'i> for JustifyContent {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         if input
             .try_parse(|input| input.expect_ident_matching("normal"))
             .is_ok()
@@ -164,14 +161,11 @@ impl<'i> Parse<'i> for JustifyContent {
             });
         }
 
-        let location = input.current_source_location();
         let ident = input.expect_ident()?;
         match_ignore_ascii_case! { &*ident,
           "left" => Ok(JustifyContent::Left { overflow }),
           "right" => Ok(JustifyContent::Right { overflow }),
-          _ => Err(location.new_unexpected_token_error(
-            cssparser::Token::Ident(ident.clone())
-          ))
+          _ => Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&cssparser::Token::Ident(ident.clone())).into())))
         }
     }
 }
@@ -223,7 +217,7 @@ define_shorthand! {
 }
 
 impl<'i> Parse<'i> for PlaceContent {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let align = AlignContent::parse(input)?;
         let justify = match input.try_parse(JustifyContent::parse) {
             Ok(j) => j,
@@ -354,7 +348,7 @@ pub enum JustifySelf {
 }
 
 impl<'i> Parse<'i> for JustifySelf {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         if input
             .try_parse(|input| input.expect_ident_matching("auto"))
             .is_ok()
@@ -385,14 +379,11 @@ impl<'i> Parse<'i> for JustifySelf {
             return Ok(JustifySelf::SelfPosition { overflow, value });
         }
 
-        let location = input.current_source_location();
         let ident = input.expect_ident()?;
         match_ignore_ascii_case! { &*ident,
           "left" => Ok(JustifySelf::Left { overflow }),
           "right" => Ok(JustifySelf::Right { overflow }),
-          _ => Err(location.new_unexpected_token_error(
-            cssparser::Token::Ident(ident.clone())
-          ))
+          _ => Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&cssparser::Token::Ident(ident.clone())).into())))
         }
     }
 }
@@ -446,7 +437,7 @@ define_shorthand! {
 }
 
 impl<'i> Parse<'i> for PlaceSelf {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let align = AlignSelf::parse(input)?;
         let justify = match input.try_parse(JustifySelf::parse) {
             Ok(j) => j,
@@ -530,20 +521,16 @@ pub enum LegacyJustify {
 }
 
 impl<'i> Parse<'i> for LegacyJustify {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
-        let location = input.current_source_location();
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let ident = input.expect_ident()?;
         match_ignore_ascii_case! { &*ident,
           "legacy" => {
-            let location = input.current_source_location();
             let ident = input.expect_ident()?;
             match_ignore_ascii_case! { &*ident,
               "left" => Ok(LegacyJustify::Left),
               "right" => Ok(LegacyJustify::Right),
               "center" => Ok(LegacyJustify::Center),
-              _ => Err(location.new_unexpected_token_error(
-                cssparser::Token::Ident(ident.clone())
-              ))
+              _ => Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&cssparser::Token::Ident(ident.clone())).into())))
             }
           },
           "left" => {
@@ -558,9 +545,7 @@ impl<'i> Parse<'i> for LegacyJustify {
             input.expect_ident_matching("legacy")?;
             Ok(LegacyJustify::Center)
           },
-          _ => Err(location.new_unexpected_token_error(
-            cssparser::Token::Ident(ident.clone())
-          ))
+          _ => Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&cssparser::Token::Ident(ident.clone())).into())))
         }
     }
 }
@@ -610,7 +595,7 @@ pub enum JustifyItems {
 }
 
 impl<'i> Parse<'i> for JustifyItems {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         if input
             .try_parse(|input| input.expect_ident_matching("normal"))
             .is_ok()
@@ -638,14 +623,11 @@ impl<'i> Parse<'i> for JustifyItems {
             return Ok(JustifyItems::SelfPosition { overflow, value });
         }
 
-        let location = input.current_source_location();
         let ident = input.expect_ident()?;
         match_ignore_ascii_case! { &*ident,
           "left" => Ok(JustifyItems::Left { overflow }),
           "right" => Ok(JustifyItems::Right { overflow }),
-          _ => Err(location.new_unexpected_token_error(
-            cssparser::Token::Ident(ident.clone())
-          ))
+          _ => Err(cssparser::ParseError::custom(ParserError::UnexpectedToken((&cssparser::Token::Ident(ident.clone())).into())))
         }
     }
 }
@@ -699,7 +681,7 @@ define_shorthand! {
 }
 
 impl<'i> Parse<'i> for PlaceItems {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let align = AlignItems::parse(input)?;
         let justify = match input.try_parse(JustifyItems::parse) {
             Ok(j) => j,
@@ -772,7 +754,7 @@ define_shorthand! {
 }
 
 impl<'i> Parse<'i> for Gap {
-    fn parse<'t>(input: &mut Parser<'i, 't>) -> Result<Self, ParseError<'i, ParserError<'i>>> {
+    fn parse(input: &mut Parser<'i>) -> Result<Self, ParseError<ParserError<'i>>> {
         let row = GapValue::parse(input)?;
         let column = input.try_parse(GapValue::parse).unwrap_or(row.clone());
         Ok(Gap { row, column })
